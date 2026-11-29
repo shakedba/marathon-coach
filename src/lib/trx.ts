@@ -116,24 +116,24 @@ export const TRX: Record<string, TrxExercise> = {
     },
   },
   lunge: {
-    name: t("TRX reverse lunge", "לאנג' אחורי TRX"),
+    name: t("TRX forward lunge", "לאנג' קדמי TRX"),
     area: "legs",
     target: t("Glutes, quads, single-leg control", "ישבן, ארבע ראשי, שליטה על רגל אחת"),
-    setup: t("Straps mid-length. Face the anchor, arms straight at chest height.", "רצועות באורך בינוני. פנים לעוגן, ידיים ישרות בגובה החזה."),
+    setup: t("Straps mid-length. Back to the anchor, handles at the chest, elbows bent.", "רצועות באורך בינוני. גב לעוגן, ידיות מול החזה, מרפקים כפופים."),
     steps: [
-      t("Stand tall holding the handles, feet hip-width.", "עומדים זקוף ואוחזים בידיות, כפות רגליים ברוחב האגן."),
-      t("Step one foot back and lower until the back knee is just above the floor.", "צועדים רגל אחת אחורה ויורדים עד שהברך האחורית ממש מעל הרצפה."),
-      t("Drive through the front heel back to standing. Same leg for the whole block.", "דוחפים מעקב הרגל הקדמית חזרה לעמידה. אותה רגל לכל הבלוק."),
+      t("Stand tall with your back to the anchor, holding the handles at the chest.", "עומדים זקוף עם הגב לעוגן ואוחזים בידיות מול החזה."),
+      t("Step one foot forward and lower until the back knee is just above the floor.", "דורכים ברגל אחת קדימה ויורדים עד שהברך האחורית ממש מעל הרצפה."),
+      t("Push off the front foot back to standing. Same leg for the whole block.", "דוחפים מהרגל הקדמית חזרה לעמידה. אותה רגל לכל הבלוק."),
     ],
-    cue: t("Torso upright, front knee over the ankle.", "גו זקוף, הברך הקדמית מעל הקרסול."),
-    mistake: t("Pulling up with the arms instead of pushing with the leg.", "למשוך עם הידיים במקום לדחוף עם הרגל."),
+    cue: t("Torso upright, front knee over the ankle; the straps only steady you.", "גו זקוף, הברך הקדמית מעל הקרסול; הרצועות רק לייצוב."),
+    mistake: t("Leaning into the straps so the arms take the weight.", "להישען על הרצועות כך שהידיים לוקחות את המשקל."),
     easier: t("Shorter step, less depth.", "צעד קצר יותר, ירידה פחות עמוקה."),
-    harder: t("3 s down, or a knee drive to the front on the way up.", "3 שניות ירידה, או הנפת ברך קדימה בעלייה."),
+    harder: t("3 s down, or step back to standing without a push from the arms.", "3 שניות ירידה, או חזרה לעמידה בלי עזרה מהידיים."),
     perSide: true,
     rig: {
-      kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [190, 4], strapTo: "hands",
-      a: { hip: [80, 67], torso: 0, footN: [84, STAND], footF: [80, STAND], handN: [112, 46], handF: [110, 48] },
-      b: { hip: [74, 90], torso: 8, footN: [84, STAND], footF: [40, 112], handN: [108, 66], handF: [106, 68], toeF: 50 },
+      kneeN: -1, kneeF: -1, elbowN: -1, elbowF: -1, anchor: [20, 4], strapTo: "hands",
+      a: { hip: [80, 67], torso: 8, footN: [82, STAND], footF: [78, STAND], handN: [94, 46], handF: [92, 47] },
+      b: { hip: [92, 92], torso: 10, footN: [120, STAND], footF: [76, 114], handN: [106, 70], handF: [104, 71], toeF: 50 },
     },
   },
   "sprinter-start": {
@@ -368,7 +368,10 @@ export interface Session {
   rounds: number;
 }
 
-/** Abs in every session: the knee tuck ("TRX crunch") is in each preset (athlete's request, 29 Nov 2026). */
+/**
+ * Athlete's rules (29 Nov 2026): abs in every session (the knee tuck, "TRX crunch"),
+ * and leg work in every session; the upper-body day keeps its legs light.
+ */
 export const ABS = "knee-tuck";
 
 export const SESSIONS: Session[] = [
@@ -395,9 +398,9 @@ export const SESSIONS: Session[] = [
   },
   {
     id: "upper",
-    name: t("Upper body + core", "פלג גוף עליון + ליבה"),
-    sub: t("No legs: the day before a long run or with a leg niggle.", "בלי רגליים: יום לפני ריצה ארוכה או עם כאב ברגל."),
-    exercises: ["row", "chest-press", "triceps", "y-fly", "torso-rotation", "plank", "knee-tuck", "side-plank"],
+    name: t("Upper body + core, light legs", "פלג גוף עליון + ליבה, רגליים קלות"),
+    sub: t("Legs light only: the day before a long run or with a leg niggle.", "רגליים בקלות בלבד: יום לפני ריצה ארוכה או עם כאב ברגל."),
+    exercises: ["squat", "row", "chest-press", "lunge", "triceps", "y-fly", "torso-rotation", "plank", "knee-tuck", "side-plank"],
     rounds: 2,
   },
 ];
@@ -503,7 +506,7 @@ export interface TrxAlt {
 
 /**
  * The TRX workout that can replace a planned strength session (same day, same dose class):
- * A (bodyweight) -> light, C (core & hips, no leg fatigue) -> upper body + core,
+ * A (bodyweight) -> light, C (core & hips, legs light only) -> upper body + core with light legs,
  * B (dumbbells) -> full body A or B, alternating by week (2 rounds in cutback / taper weeks).
  */
 export function trxAlternative(x: Pick<Extra, "kind" | "id" | "date" | "rounds">): TrxAlt | null {

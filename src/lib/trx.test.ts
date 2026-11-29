@@ -66,10 +66,23 @@ describe("TRX content", () => {
     for (const area of ["legs", "upper", "core"]) expect(b.exercises.some((id) => TRX[id].area === area), area).toBe(true);
   });
 
-  it("sessions only use known exercises; upper body session has no leg work", () => {
-    for (const s of SESSIONS) for (const id of s.exercises) expect(TRX[id], id).toBeDefined();
-    const upper = SESSIONS.find((s) => s.id === "upper")!;
-    expect(upper.exercises.filter((id) => TRX[id].area === "legs")).toEqual([]);
+  it("sessions only use known exercises; every session has leg work", () => {
+    for (const s of SESSIONS) {
+      for (const id of s.exercises) expect(TRX[id], id).toBeDefined();
+      expect(s.exercises.some((id) => TRX[id].area === "legs"), s.id).toBe(true);
+    }
+  });
+
+  it("the upper-body day keeps its legs light: no more than 2 leg exercises, none of the hard single-leg ones", () => {
+    const legs = SESSIONS.find((s) => s.id === "upper")!.exercises.filter((id) => TRX[id].area === "legs");
+    expect(legs.length).toBeLessThanOrEqual(2);
+    for (const id of ["bulgarian", "single-leg-squat", "sprinter-start", "hamstring-curl"]) expect(legs).not.toContain(id);
+  });
+
+  it("the lunge is a forward lunge with the back to the anchor", () => {
+    const l = TRX.lunge.rig;
+    expect(l.anchor[0]).toBeLessThan(l.a.hip[0]); // anchor behind (figure faces +x)
+    expect(l.b!.footN[0]).toBeGreaterThan(l.a.footN[0] + 20); // front foot steps forward
   });
 });
 
@@ -123,7 +136,7 @@ describe("TRX as an alternative to planned strength", () => {
       n++;
       const alt = trxAlternative(x)!;
       expect(alt, d).not.toBeNull();
-      if (x.id === "C") expect(alt.session).toBe("upper"); // C must not fatigue the legs
+      if (x.id === "C") expect(alt.session).toBe("upper"); // C keeps the legs light
       if (x.id.startsWith("A")) expect(alt.session).toBe("light");
       if (x.id.startsWith("B")) expect(["full", "full-b"]).toContain(alt.session);
       expect(alt.rounds).toBeGreaterThanOrEqual(1);
