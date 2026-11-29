@@ -4,7 +4,7 @@ import { strengthFor } from "@/lib/extras";
 import { pick } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import * as db from "@/lib/db";
-import { adviceFor, sessionById, trxAlternative, type LoggedTrx } from "@/lib/trx";
+import { adviceFor, sessionById, trxAlternative, type LoggedTrx, type Session } from "@/lib/trx";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -27,7 +27,7 @@ export default async function TrxPage({ searchParams }: { searchParams: Promise<
     <TrxApp
       lang={lang}
       advice={adviceFor(d)}
-      initial={s ? { session: s as "full" | "light" | "upper", rounds: r >= 1 && r <= 3 ? r : alt?.rounds ?? 2 } : null}
+      initial={s ? { session: s as Exclude<Session["id"], "custom">, rounds: r >= 1 && r <= 3 ? r : alt?.rounds ?? 2 } : null}
       replaces={planned ? { date: d, title: pick(lang, planned.title), today: d === today } : null}
       today={today}
       account={{ custom, logs }}

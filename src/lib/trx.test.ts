@@ -55,10 +55,34 @@ describe("TRX content", () => {
     }
   });
 
-  it("sessions only use known exercises; upper body session has no leg work", () => {
-    for (const s of SESSIONS) for (const id of s.exercises) expect(TRX[id], id).toBeDefined();
-    const upper = SESSIONS.find((s) => s.id === "upper")!;
-    expect(upper.exercises.filter((id) => TRX[id].area === "legs")).toEqual([]);
+  it("abs (knee tuck) are in every preset session", () => {
+    for (const s of SESSIONS) expect(s.exercises, s.id).toContain("knee-tuck");
+  });
+
+  it("full body A and B are both full sessions of about the same length", () => {
+    const a = SESSIONS.find((s) => s.id === "full")!, b = SESSIONS.find((s) => s.id === "full-b")!;
+    const len = (s: typeof a) => totalSec(timeline(s, DEFAULTS));
+    expect(Math.abs(len(a) - len(b))).toBeLessThan(120);
+    for (const area of ["legs", "upper", "core"]) expect(b.exercises.some((id) => TRX[id].area === area), area).toBe(true);
+  });
+
+  it("sessions only use known exercises; every session has leg work", () => {
+    for (const s of SESSIONS) {
+      for (const id of s.exercises) expect(TRX[id], id).toBeDefined();
+      expect(s.exercises.some((id) => TRX[id].area === "legs"), s.id).toBe(true);
+    }
+  });
+
+  it("the upper-body day keeps its legs light: no more than 2 leg exercises, none of the hard single-leg ones", () => {
+    const legs = SESSIONS.find((s) => s.id === "upper")!.exercises.filter((id) => TRX[id].area === "legs");
+    expect(legs.length).toBeLessThanOrEqual(2);
+    for (const id of ["bulgarian", "single-leg-squat", "sprinter-start", "hamstring-curl"]) expect(legs).not.toContain(id);
+  });
+
+  it("the lunge is a forward lunge with the back to the anchor", () => {
+    const l = TRX.lunge.rig;
+    expect(l.anchor[0]).toBeLessThan(l.a.hip[0]); // anchor behind (figure faces +x)
+    expect(l.b!.footN[0]).toBeGreaterThan(l.a.footN[0] + 20); // front foot steps forward
   });
 });
 
@@ -70,8 +94,8 @@ describe("timer timeline", () => {
     const b = timeline(light, set);
     expect(b[0]).toMatchObject({ kind: "prep", sec: PREP, ex: "squat" });
     const work = b.filter((x) => x.kind === "work");
-    // 6 exercises, side plank twice, 2 rounds
-    expect(work).toHaveLength(14);
+    // 7 exercises, side plank twice, 2 rounds
+    expect(work).toHaveLength(16);
     expect(b.filter((x) => x.kind === "switch")).toHaveLength(2);
     expect(b.filter((x) => x.kind === "round-rest")).toHaveLength(1);
     expect(b[b.length - 1]).toMatchObject({ kind: "work", ex: "side-plank", side: 2, round: 2 });
@@ -84,8 +108,8 @@ describe("timer timeline", () => {
 
   it("total time adds up", () => {
     const set = { rounds: 1, work: 40, rest: 20, roundRest: 90 };
-    // 5 x 40 + 2 x 30 (side plank) + switch + 5 rests + prep
-    expect(totalSec(timeline(light, set))).toBe(PREP + 5 * 40 + 2 * 30 + SWITCH + 5 * 20);
+    // 6 x 40 + 2 x 30 (side plank) + switch + 6 rests + prep
+    expect(totalSec(timeline(light, set))).toBe(PREP + 6 * 40 + 2 * 30 + SWITCH + 6 * 20);
   });
 });
 
@@ -112,9 +136,9 @@ describe("TRX as an alternative to planned strength", () => {
       n++;
       const alt = trxAlternative(x)!;
       expect(alt, d).not.toBeNull();
-      if (x.id === "C") expect(alt.session).toBe("upper"); // C must not fatigue the legs
+      if (x.id === "C") expect(alt.session).toBe("upper"); // C keeps the legs light
       if (x.id.startsWith("A")) expect(alt.session).toBe("light");
-      if (x.id.startsWith("B")) expect(alt.session).toBe("full");
+      if (x.id.startsWith("B")) expect(["full", "full-b"]).toContain(alt.session);
       expect(alt.rounds).toBeGreaterThanOrEqual(1);
       expect(alt.rounds).toBeLessThanOrEqual(3);
     }
@@ -124,8 +148,17 @@ describe("TRX as an alternative to planned strength", () => {
   it("B in a taper week gets the shorter full-body version", async () => {
     const { strengthFor } = await import("./extras");
     const { trxAlternative } = await import("./trx");
-    expect(trxAlternative(strengthFor("2027-02-09")!)).toEqual({ session: "full", rounds: 2 });
+    expect(trxAlternative(strengthFor("2027-02-09")!)).toEqual({ session: "full-b", rounds: 2 });
     expect(trxAlternative(strengthFor("2026-12-22")!)).toEqual({ session: "full", rounds: 3 });
+  });
+
+  it("full body A and B alternate week by week on B days", async () => {
+    const { fullFor } = await import("./trx");
+    expect(fullFor("2026-12-08")).toBe("full");
+    expect(fullFor("2026-12-15")).toBe("full-b");
+    expect(fullFor("2026-12-22")).toBe("full");
+    expect(fullFor("2026-12-29")).toBe("full-b");
+    expect(fullFor("2026-12-01")).toBe("full-b"); // before the build: still alternates, never throws
   });
 
   it("no scheduled exercise needs a mini band (the athlete has none)", async () => {
