@@ -115,6 +115,48 @@ export const TRX: Record<string, TrxExercise> = {
       b: { hip: [60, 98], torso: 30, footN: [82, STAND], footF: [112, 100], handN: [114, 58], handF: [112, 60], toeF: 150 },
     },
   },
+  lunge: {
+    name: t("TRX reverse lunge", "לאנג' אחורי TRX"),
+    area: "legs",
+    target: t("Glutes, quads, single-leg control", "ישבן, ארבע ראשי, שליטה על רגל אחת"),
+    setup: t("Straps mid-length. Face the anchor, arms straight at chest height.", "רצועות באורך בינוני. פנים לעוגן, ידיים ישרות בגובה החזה."),
+    steps: [
+      t("Stand tall holding the handles, feet hip-width.", "עומדים זקוף ואוחזים בידיות, כפות רגליים ברוחב האגן."),
+      t("Step one foot back and lower until the back knee is just above the floor.", "צועדים רגל אחת אחורה ויורדים עד שהברך האחורית ממש מעל הרצפה."),
+      t("Drive through the front heel back to standing. Same leg for the whole block.", "דוחפים מעקב הרגל הקדמית חזרה לעמידה. אותה רגל לכל הבלוק."),
+    ],
+    cue: t("Torso upright, front knee over the ankle.", "גו זקוף, הברך הקדמית מעל הקרסול."),
+    mistake: t("Pulling up with the arms instead of pushing with the leg.", "למשוך עם הידיים במקום לדחוף עם הרגל."),
+    easier: t("Shorter step, less depth.", "צעד קצר יותר, ירידה פחות עמוקה."),
+    harder: t("3 s down, or a knee drive to the front on the way up.", "3 שניות ירידה, או הנפת ברך קדימה בעלייה."),
+    perSide: true,
+    rig: {
+      kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [190, 4], strapTo: "hands",
+      a: { hip: [80, 67], torso: 0, footN: [84, STAND], footF: [80, STAND], handN: [112, 46], handF: [110, 48] },
+      b: { hip: [74, 90], torso: 8, footN: [84, STAND], footF: [40, 112], handN: [108, 66], handF: [106, 68], toeF: 50 },
+    },
+  },
+  "sprinter-start": {
+    name: t("Sprinter start", "זינוק אצן"),
+    area: "legs",
+    target: t("Glutes, hip flexors, running drive", "ישבן, כופפי ירך, דחיפה בריצה"),
+    setup: t("Straps mid-length. Face away from the anchor, handles under the armpits, lean forward.", "רצועות באורך בינוני. גב לעוגן, ידיות מתחת לבתי השחי, נשענים קדימה."),
+    steps: [
+      t("Lean forward into the straps, one foot back like a sprint start.", "נשענים קדימה לתוך הרצועות, רגל אחת אחורה כמו בזינוק."),
+      t("Drive the back knee forward and up to hip height while rising onto the toes of the front foot.", "מניפים את הברך האחורית קדימה ולמעלה לגובה האגן ועולים על קצות הרגל הקדמית."),
+      t("Return the foot back under control. Same leg for the whole block.", "מחזירים את הרגל אחורה בשליטה. אותה רגל לכל הבלוק."),
+    ],
+    cue: t("Straight line from the back heel to the head at the start.", "קו ישר מהעקב האחורי לראש בפתיחה."),
+    mistake: t("Bending at the waist instead of leaning the whole body.", "כיפוף במותן במקום הטיה של כל הגוף."),
+    easier: t("Less lean, smaller knee drive.", "פחות הטיה, הנפת ברך קטנה יותר."),
+    harder: t("More lean; add a small hop on the front foot.", "יותר הטיה; קפיצה קטנה על הרגל הקדמית."),
+    perSide: true,
+    rig: {
+      kneeN: -1, kneeF: -1, elbowN: -1, elbowF: -1, anchor: [20, 4], strapTo: "hands",
+      a: { hip: [96, 74], torso: 35, footN: [118, STAND], footF: [62, 116], handN: [112, 52], handF: [110, 53], toeF: 50 },
+      b: { hip: [104, 68], torso: 25, footN: [116, 115], footF: [126, 94], handN: [117, 46], handF: [115, 47], toeN: 60 },
+    },
+  },
   row: {
     name: t("TRX row", "חתירה TRX"),
     area: "upper",
@@ -173,6 +215,46 @@ export const TRX: Record<string, TrxExercise> = {
       kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [190, 4], strapTo: "hands",
       a: { hip: [86, 74], torso: -28, footN: [114, STAND], footF: [110, STAND], handN: [104, 31], handF: [102, 32] },
       b: { hip: [94, 70], torso: -16, footN: [114, STAND], footF: [110, STAND], handN: [106, 3], handF: [104, 4] },
+    },
+  },
+  triceps: {
+    name: t("Triceps extension", "פשיטת מרפק (יד אחורית)"),
+    area: "upper",
+    target: t("Triceps, core", "יד אחורית, ליבה"),
+    setup: t("Straps mid-length. Face away from the anchor, arms straight in front and up, lean forward.", "רצועות באורך בינוני. גב לעוגן, ידיים ישרות קדימה ולמעלה, נשענים קדימה."),
+    steps: [
+      t("Body straight, arms straight in front at forehead height.", "גוף ישר, ידיים ישרות קדימה בגובה המצח."),
+      t("Bend only the elbows and lower the head toward the hands.", "מכופפים רק את המרפקים ומורידים את הראש לכיוון הידיים."),
+      t("Straighten the arms to press back up.", "מיישרים ידיים וחוזרים למעלה."),
+    ],
+    cue: t("Elbows point forward and stay narrow.", "המרפקים מכוונים קדימה ונשארים צרים."),
+    mistake: t("Elbows flaring out or the hips sagging.", "מרפקים שנפתחים לצדדים או אגן שצונח."),
+    easier: t("Stand more upright.", "לעמוד זקוף יותר."),
+    harder: t("Walk the feet back for more lean.", "להרחיק את הרגליים ליותר הטיה."),
+    rig: {
+      kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [20, 4], strapTo: "hands",
+      a: { hip: [104, 74], torso: 30, footN: [80, STAND], footF: [76, STAND], handN: [154, 25], handF: [152, 27] },
+      b: { hip: [110, 79], torso: 40, footN: [80, STAND], footF: [76, STAND], handN: [140, 36], handF: [138, 38] },
+    },
+  },
+  "torso-rotation": {
+    name: t("Torso rotation", "סיבוב גו"),
+    area: "core",
+    target: t("Obliques, deep core, upper back", "שרירי בטן אלכסוניים, ליבה עמוקה, גב עליון"),
+    setup: t("Straps short. Face the anchor, palms together, arms straight, lean back a little.", "רצועות קצרות. פנים לעוגן, כפות ידיים צמודות, ידיים ישרות, נשענים מעט לאחור."),
+    steps: [
+      t("Hold both handles together in front of the chest with straight arms.", "אוחזים בשתי הידיות יחד מול החזה בידיים ישרות."),
+      t("Rotate the chest and arms to one side, pivoting on the back foot.", "מסובבים את החזה והידיים לצד אחד, עם סיבוב קל של כף הרגל האחורית."),
+      t("Pull back to the centre with the core and switch sides.", "חוזרים למרכז בעבודת ליבה ומחליפים צד."),
+    ],
+    cue: t("Arms stay straight; the turn comes from the trunk.", "הידיים נשארות ישרות; הסיבוב בא מהגו."),
+    mistake: t("Bending the arms to pull instead of rotating.", "לכופף ידיים ולמשוך במקום לסובב."),
+    easier: t("Stand more upright.", "לעמוד זקוף יותר."),
+    harder: t("Lean back more; slow 3 s turn.", "יותר הטיה לאחור; סיבוב איטי של 3 שניות."),
+    rig: {
+      kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [190, 4], strapTo: "hands",
+      a: { hip: [86, 74], torso: -20, footN: [112, STAND], footF: [108, STAND], handN: [108, 26], handF: [106, 27] },
+      b: { hip: [86, 74], torso: -14, footN: [112, STAND], footF: [108, STAND], handN: [110, 24], handF: [102, 42] },
     },
   },
   plank: {
@@ -234,38 +316,88 @@ export const TRX: Record<string, TrxExercise> = {
       a: { hip: [92, 104], torso: 80, head: 80, footN: [39, 107], footF: [39, 103], handN: [146, 119], handF: [130, 60], toeN: 0, toeF: 0 },
     },
   },
+  "mountain-climber": {
+    name: t("Mountain climber, feet in the straps", "מטפס הרים, רגליים ברצועות"),
+    area: "core",
+    target: t("Abs, hip flexors, shoulders, running knee drive", "בטן, כופפי ירך, כתפיים, הנפת ברך בריצה"),
+    setup: t("Straps at mid-calf height. Feet in the cradles, hands on the floor (high plank).", "רצועות בגובה אמצע השוק. כפות רגליים בעריסות, ידיים על הרצפה (פלאנק גבוה)."),
+    steps: [
+      t("Start in a straight high plank.", "מתחילים בפלאנק גבוה וישר."),
+      t("Pull one knee toward the chest, then switch legs.", "מושכים ברך אחת לחזה ומחליפים רגל."),
+      t("Keep a steady rhythm; the hips stay level.", "קצב קבוע; האגן נשאר בגובה אחיד."),
+    ],
+    cue: t("Shoulders over the hands, belly tight.", "כתפיים מעל הידיים, בטן מכווצת."),
+    mistake: t("Hips bouncing up and down.", "אגן שקופץ למעלה ולמטה."),
+    easier: t("Slow, one knee at a time with a pause.", "לאט, ברך אחת בכל פעם עם עצירה."),
+    harder: t("Faster, without the straps swinging.", "מהר יותר, בלי שהרצועות מתנדנדות."),
+    rig: {
+      kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [40, 4], strapTo: "feet",
+      a: { hip: [104, 88], torso: 81, footN: [54, 96], footF: [52, 96], handN: [142, 119], handF: [140, 119], toeN: 0, toeF: 0 },
+      b: { hip: [105, 86], torso: 84, footN: [80, 102], footF: [52, 96], handN: [142, 119], handF: [140, 119], toeN: 20, toeF: 0 },
+    },
+  },
+  pike: {
+    name: t("Pike", "פייק (הרמת אגן)"),
+    area: "core",
+    target: t("Abs, shoulders", "בטן, כתפיים"),
+    setup: t("Straps at mid-calf height. Feet in the cradles, hands on the floor (high plank).", "רצועות בגובה אמצע השוק. כפות רגליים בעריסות, ידיים על הרצפה (פלאנק גבוה)."),
+    steps: [
+      t("Start in a straight high plank.", "מתחילים בפלאנק גבוה וישר."),
+      t("Keep the legs straight and lift the hips high, like an upside-down V.", "ברגליים ישרות מרימים את האגן גבוה, כמו V הפוך."),
+      t("Lower slowly back to the plank.", "יורדים לאט חזרה לפלאנק."),
+    ],
+    cue: t("Shoulders stay over the hands.", "הכתפיים נשארות מעל הידיים."),
+    mistake: t("Bending the knees or dropping the hips past the plank.", "לכופף ברכיים או להוריד את האגן מתחת לקו הפלאנק."),
+    easier: t("Knee tuck instead.", "משיכת ברכיים לחזה במקום."),
+    harder: t("Pause 2 s at the top.", "עצירה של 2 שניות למעלה."),
+    rig: {
+      kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [40, 4], strapTo: "feet",
+      a: { hip: [104, 88], torso: 81, footN: [54, 96], footF: [52, 96], handN: [142, 119], handF: [140, 119], toeN: 0, toeF: 0 },
+      b: { hip: [102, 58], torso: 140, head: 150, footN: [60, 88], footF: [58, 88], handN: [142, 119], handF: [140, 119], toeN: 20, toeF: 20 },
+    },
+  },
 };
 
 // ---------- sessions ----------
 
 export interface Session {
-  id: "full" | "light" | "upper" | "custom";
+  id: "full" | "full-b" | "light" | "upper" | "custom";
   name: Text;
   sub: Text;
   exercises: string[];
   rounds: number;
 }
 
+/** Abs in every session: the knee tuck ("TRX crunch") is in each preset (athlete's request, 29 Nov 2026). */
+export const ABS = "knee-tuck";
+
 export const SESSIONS: Session[] = [
   {
     id: "full",
-    name: t("Full body", "כל הגוף"),
-    sub: t("Legs, upper body and core. Build weeks.", "רגליים, פלג גוף עליון וליבה. שבועות בנייה."),
+    name: t("Full body A", "כל הגוף A"),
+    sub: t("Legs, upper body and core. Build weeks, alternating with B.", "רגליים, פלג גוף עליון וליבה. שבועות בנייה, לסירוגין עם B."),
     exercises: ["squat", "row", "bulgarian", "chest-press", "hamstring-curl", "y-fly", "single-leg-squat", "plank", "knee-tuck", "side-plank"],
+    rounds: 3,
+  },
+  {
+    id: "full-b",
+    name: t("Full body B", "כל הגוף B"),
+    sub: t("Lunges, running drive, arms and rotation. Build weeks, alternating with A.", "לאנג'ים, דחיפת ריצה, ידיים וסיבובים. שבועות בנייה, לסירוגין עם A."),
+    exercises: ["lunge", "row", "sprinter-start", "triceps", "hamstring-curl", "torso-rotation", "mountain-climber", "pike", "knee-tuck", "side-plank"],
     rounds: 3,
   },
   {
     id: "light",
     name: t("Light", "קל"),
     sub: t("Recovery, cutback and taper weeks.", "שבועות התאוששות, הורדה וטייפר."),
-    exercises: ["squat", "row", "hamstring-curl", "chest-press", "plank", "side-plank"],
+    exercises: ["squat", "row", "hamstring-curl", "chest-press", "plank", "knee-tuck", "side-plank"],
     rounds: 2,
   },
   {
     id: "upper",
     name: t("Upper body + core", "פלג גוף עליון + ליבה"),
     sub: t("No legs: the day before a long run or with a leg niggle.", "בלי רגליים: יום לפני ריצה ארוכה או עם כאב ברגל."),
-    exercises: ["row", "chest-press", "y-fly", "plank", "knee-tuck", "side-plank"],
+    exercises: ["row", "chest-press", "triceps", "y-fly", "torso-rotation", "plank", "knee-tuck", "side-plank"],
     rounds: 2,
   },
 ];
@@ -358,7 +490,7 @@ export function adviceFor(date: string): Advice {
   if (phase === "Cutback" || phase === "Taper") return { session: "light", perWeek: 1, rounds: 2, why: t(`${phase} week: once, light.`, `שבוע ${week!.phase.he}: פעם אחת, קל.`) };
   if (phase === "Race") return { session: null, perWeek: 0, rounds: 0, why: t("Race week: rest.", "שבוע המרוץ: מנוחה.") };
   if (phase === "Return") return { session: "full", perWeek: 2, rounds: 2, why: t("Back to training: full body, 2 rounds.", "חזרה לאימונים: כל הגוף, 2 סבבים.") };
-  if (week) return { session: "full", perWeek: 2, rounds: 3, why: t(`${week.phase.en} week: full body twice, after easy runs.`, `שבוע ${week.phase.he}: כל הגוף פעמיים, אחרי ריצות קלות.`) };
+  if (week) return { session: "full", perWeek: 2, rounds: 3, why: t(`${week.phase.en} week: full body twice (A and B alternate by week), after easy runs.`, `שבוע ${week.phase.he}: כל הגוף פעמיים (A ו-B לסירוגין לפי שבוע), אחרי ריצות קלות.`) };
   return { session: "full", perWeek: 2, rounds: 2, why: t("Twice a week after easy runs.", "פעמיים בשבוע אחרי ריצות קלות.") };
 }
 
@@ -372,14 +504,20 @@ export interface TrxAlt {
 /**
  * The TRX workout that can replace a planned strength session (same day, same dose class):
  * A (bodyweight) -> light, C (core & hips, no leg fatigue) -> upper body + core,
- * B (dumbbells) -> full body (2 rounds in cutback / taper weeks).
+ * B (dumbbells) -> full body A or B, alternating by week (2 rounds in cutback / taper weeks).
  */
 export function trxAlternative(x: Pick<Extra, "kind" | "id" | "date" | "rounds">): TrxAlt | null {
   if (x.kind !== "strength") return null;
   if (x.id === "C") return { session: "upper", rounds: 2 };
   if (x.id === "A" || x.id === "A1") return { session: "light", rounds: x.id === "A1" ? 1 : 2 };
   const a = adviceFor(x.date);
-  return { session: "full", rounds: a.session === "light" ? 2 : a.rounds || 3 };
+  return { session: fullFor(x.date), rounds: a.session === "light" ? 2 : a.rounds || 3 };
+}
+
+/** Full body A and B alternate by week, counted from the start of the Tel Aviv build (7 Dec 2026). */
+export function fullFor(date: string): "full" | "full-b" {
+  const weeks = Math.floor(diffDays(weekStart(date), "2026-12-07") / 7);
+  return ((weeks % 2) + 2) % 2 === 0 ? "full" : "full-b";
 }
 
 export const trxHref = (date: string, alt: TrxAlt) => `/trx?s=${alt.session}&r=${alt.rounds}&d=${date}`;
@@ -387,7 +525,7 @@ export const trxHref = (date: string, alt: TrxAlt) => `/trx?s=${alt.session}&r=$
 // ---------- log + progression ----------
 
 export const WORK_STEPS = [30, 35, 40, 45, 50] as const;
-const SESSION_IDS = new Set(["full", "light", "upper", "custom"]);
+const SESSION_IDS = new Set(["full", "full-b", "light", "upper", "custom"]);
 
 export interface LoggedTrx { date: string; session: string; exercises: number; rounds: number; work: number; rest: number; minutes: number; rpe: number | null }
 
