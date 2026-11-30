@@ -21,7 +21,8 @@ const EASY_TAPER: PaceRange = [330, 340];
 
 export const RACES: RaceInfo[] = [
   { id: "haifa-2026", name: { en: "Haifa Marathon", he: "מרתון חיפה" }, date: "2026-11-20", startTime: "06:30", goalPace: 310, goalTime: "3:38:00" },
-  { id: "tlv-2027", name: { en: "Tel Aviv Marathon", he: "מרתון תל אביב" }, date: "2027-02-26", startTime: "06:00" },
+  // Goal set 30 Nov 2026 (approved): 3:35-3:38 with even pacing (5:05-5:10/km).
+  { id: "tlv-2027", name: { en: "Tel Aviv Marathon", he: "מרתון תל אביב" }, date: "2027-02-26", startTime: "06:00", goalPace: 307, goalTime: "3:36:00" },
 ];
 
 // ---------- builders ----------
@@ -183,12 +184,118 @@ const haifaWeeks: Workout[][] = [
 
 export const HAIFA_PLAN: Workout[] = haifaWeeks.flat();
 
+// ---------- Tel Aviv 2027 (day-level, approved week by week from 30 Nov 2026) ----------
+/**
+ * Zones (30 Nov 2026): max HR ~189 (athlete), Haifa avg HR 161 @ 5:10. No chest strap yet and the
+ * wrist sensor locks onto cadence (~157-160 spm) on this athlete, so effort + pace lead and HR caps
+ * are a sanity check only. Re-set after a strap-based lactate-threshold test.
+ *   recovery <=130 · easy/long 130-145 (5:40-6:05, RPE 3-4) · MP 152-162 (5:05-5:12)
+ *   threshold 165-173 (4:45-4:52) · intervals 175+ (~4:25)
+ */
+export const TLV_ZONES = {
+  recovery: { hrMax: 130, pace: [365, 395] as PaceRange },
+  easy: { hrMax: 145, pace: [340, 365] as PaceRange },
+  mp: { hr: [152, 162] as [number, number], pace: [305, 312] as PaceRange },
+  threshold: { hr: [165, 173] as [number, number], pace: [285, 292] as PaceRange },
+  interval: { hr: 175, pace: [260, 270] as PaceRange },
+};
+const Z = TLV_ZONES;
+const EASY_NOTE = t(
+  "Easy: effort 3-4/10, full sentences, 5:40-6:05/km. HR <=145 only if the reading looks real (if it jumps to ~155-160 while it feels easy, it's tracking your cadence - ignore it).",
+  "קל: מאמץ 3-4 מ-10, מדברים במשפטים מלאים, 5:40-6:05 לק\"מ. דופק עד 145 רק אם הקריאה נראית אמיתית (אם הוא קופץ ל-155-160 כשזה מרגיש קל, הוא מודד את הצעדים - להתעלם).",
+);
+const tEasy = (km: number, extra: Partial<W> = {}) => easy(km, Z.easy.pace, { hrCap: Z.easy.hrMax, notes: EASY_NOTE, ...extra });
+const tRecovery = (km: number) =>
+  run("easy", km, Z.recovery.pace, `${km} km recovery`, `${km} ק"מ התאוששות`, {
+    hrCap: Z.recovery.hrMax,
+    notes: t("Recovery: slower than easy, effort 2/10.", "התאוששות: לאט יותר מקל, מאמץ 2 מ-10."),
+  });
+/** Easy run + n×20 s strides (effort 8, not a sprint) with 60 s walk/jog between. */
+function easyStrides(km: number, n = 6): W {
+  const base = tEasy(km);
+  return {
+    ...base,
+    title: t(`${km} km easy + ${n} strides`, `${km} ק"מ קל + ${n} האצות`),
+    notes: t(
+      `${base.notes!.en} At the end: ${n}×20 s strides, fast but relaxed (effort 8, not a sprint), 60 s easy jog between.`,
+      `${base.notes!.he} בסוף: ${n} האצות של 20 שנ', מהר אבל משוחרר (מאמץ 8, לא ספרינט), 60 שנ' ריצה קלה ביניהן.`,
+    ),
+    steps: [
+      { kind: "active", distM: km * 1000, pace: Z.easy.pace, hrMax: Z.easy.hrMax },
+      { kind: "repeat", times: n, steps: [{ kind: "active", timeS: 20 }, { kind: "recovery", timeS: 60 }] },
+    ],
+  };
+}
+/** Easy run with n × 1 min at threshold effort, 2 min easy between (first touch of speed after a marathon). */
+function thresholdMinutes(km: number, n: number): W {
+  const workKm = Math.round((n * 3 * 300) / 100) / 10; // ~n × 3 min at ~5:00 average
+  const wu = 3;
+  const cd = Math.max(1, Math.round((km - wu - workKm) * 10) / 10);
+  return {
+    type: "fast",
+    km,
+    pace: Z.threshold.pace,
+    hrCap: Z.threshold.hr[1],
+    title: t(`${km} km with ${n}×1 min @ threshold`, `${km} ק"מ עם ${n}×דקה בקצב סף`),
+    key: true,
+    notes: t(
+      `3 km easy, then ${n}×1 min at threshold (4:45-4:52, effort 7-8, HR 165-173 if real) with 2 min easy jog, then easy to ${km} km. Controlled, not all-out.`,
+      `3 ק"מ קל, ואז ${n} פעמים דקה בקצב סף (4:45-4:52, מאמץ 7-8, דופק 165-173 אם אמיתי) עם 2 דק' ריצה קלה ביניהן, ואז קל עד ${km} ק"מ. בשליטה, לא עד הסוף.`,
+    ),
+    steps: [
+      { kind: "warmup", distM: wu * 1000, pace: Z.easy.pace },
+      { kind: "repeat", times: n, steps: [{ kind: "active", timeS: 60, pace: Z.threshold.pace }, { kind: "recovery", timeS: 120, pace: Z.easy.pace }] },
+      { kind: "cooldown", distM: cd * 1000, pace: Z.easy.pace },
+    ],
+  };
+}
+const tLong = (km: number, notes?: Text): W => ({
+  ...long(km, 350),
+  pace: Z.easy.pace,
+  hrCap: Z.easy.hrMax,
+  notes: notes ?? t(
+    "Long easy: 5:40-6:05/km, effort 3-4. Start at the slow end; water from 60 min.",
+    "ארוכה קלה: 5:40-6:05 לק\"מ, מאמץ 3-4. להתחיל בצד האיטי; מים מ-60 דק'.",
+  ),
+  steps: [{ kind: "active", distM: km * 1000, pace: Z.easy.pace, hrMax: Z.easy.hrMax }],
+});
+
+const tlvWeeks: Workout[][] = [
+  // Week of 30 Nov (recovery ~41 km) - approved 30 Nov 2026. Mon 10 km + TRX already done.
+  week("2026-11-30", [
+    tEasy(10),
+    tEasy(8),
+    R(),
+    tEasy(8),
+    easyStrides(5, 6),
+    tEasy(10),
+    R(),
+  ]),
+  // Week of 7 Dec (return ~46 km) - approved 30 Nov 2026.
+  week("2026-12-07", [
+    tEasy(8),
+    thresholdMinutes(10, 6),
+    R(),
+    easyStrides(8, 6),
+    tRecovery(6),
+    tLong(15, t(
+      "14-16 km long and easy (5:40-6:05, effort 3-4). First long run since Haifa: if the legs feel heavy, stop at 14.",
+      "14-16 ק\"מ ארוכה וקלה (5:40-6:05, מאמץ 3-4). הארוכה הראשונה מאז חיפה: אם הרגליים כבדות, לעצור ב-14.",
+    )),
+    R(),
+  ]),
+];
+
+export const TLV_PLAN: Workout[] = tlvWeeks.flat();
+
 /** Tel Aviv 2027 outline (day-level plan is written after Haifa). */
 export const TLV_OUTLINE: { weekStart: string; phase: Text; km: number; key: Text }[] = [
   // Updated 25 Nov 2026 (approved): after Haifa (3:44:20, faded from km 35). Recovery went well (4 + 6 km easy Tue-Wed).
+  // 30 Nov 2026 (approved): goal 3:35-3:38; 5 runs a week (6 in the peak weeks), long run Saturday, rest Wed + Sun.
+  // Day-level weeks live in TLV_PLAN and are added two weeks at a time.
   { weekStart: "2026-11-23", phase: t("Recovery", "התאוששות"), km: 20, key: t("Easy only, 3-4 short runs", "רק קל, 3-4 ריצות קצרות") },
-  { weekStart: "2026-11-30", phase: t("Recovery", "התאוששות"), km: 38, key: t("Easy only, 4 runs, strides at the end of the week", "רק קל, 4 ריצות, האצות בסוף השבוע") },
-  { weekStart: "2026-12-07", phase: t("Return", "חזרה"), km: 45, key: t("5 days, strides, long 16", "5 ימים, האצות, ארוכה 16") },
+  { weekStart: "2026-11-30", phase: t("Recovery", "התאוששות"), km: 41, key: t("Easy only, 5 runs, strides Fri", "רק קל, 5 ריצות, האצות בשישי") },
+  { weekStart: "2026-12-07", phase: t("Return", "חזרה"), km: 47, key: t("6×1 min @ threshold, strides, long 14-16", "6×דקה בקצב סף, האצות, ארוכה 14-16") },
   { weekStart: "2026-12-14", phase: t("Rebuild", "בנייה מחדש"), km: 55, key: t("First intervals, long 20", "אינטרוולים ראשונים, ארוכה 20") },
   { weekStart: "2026-12-21", phase: t("Build", "בנייה"), km: 62, key: t("Tempo, long 24", "טמפו, ארוכה 24") },
   { weekStart: "2026-12-28", phase: t("Build", "בנייה"), km: 70, key: t("Long intervals, long 26 with last 6 @ MP", "אינטרוולים ארוכים, ארוכה 26 עם 6 אחרונים בקצב מרתון") },
@@ -210,7 +317,7 @@ export const HAIFA_RACE_PLAN = [
   { km: "32-42.2", pace: "by feel / push", hr: "-", cum: "3:38-3:41" },
 ];
 
-const byDate = new Map(HAIFA_PLAN.map((w) => [w.date, w]));
+const byDate = new Map([...HAIFA_PLAN, ...TLV_PLAN].map((w) => [w.date, w]));
 
 /** Base plan for a date (before overrides). Unknown dates are rest. */
 export function basePlanFor(date: string): Workout {
