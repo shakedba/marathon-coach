@@ -13,3 +13,44 @@ describe("isRaceDay", () => {
     expect(planFor("2026-11-20", {}).type).toBe("race");
   });
 });
+
+describe("Tel Aviv weeks (approved 30 Nov 2026)", () => {
+  it("first two weeks: 5 runs, rest Wed + Sun, long run Saturday, totals match the outline", async () => {
+    const { TLV_PLAN, TLV_OUTLINE, basePlanFor } = await import("./plan");
+    for (const monday of ["2026-11-30", "2026-12-07"]) {
+      const days = Array.from({ length: 7 }, (_, i) => basePlanFor(new Date(Date.parse(monday) + i * 864e5).toISOString().slice(0, 10)));
+      expect(days.filter((d) => d.type !== "rest")).toHaveLength(5);
+      expect(days[2].type, `${monday} Wed`).toBe("rest");
+      expect(days[6].type, `${monday} Sun`).toBe("rest");
+      const sat = days[5];
+      expect(Math.max(...days.map((d) => d.km))).toBe(sat.km);
+      const total = days.reduce((a, d) => a + d.km, 0);
+      expect(total).toBe(TLV_OUTLINE.find((w) => w.weekStart === monday)!.km);
+    }
+    expect(TLV_PLAN.length).toBe(14);
+  });
+
+  it("recovery week is easy only; every run has an HR cap and a pace", async () => {
+    const { TLV_PLAN } = await import("./plan");
+    for (const w of TLV_PLAN.filter((x) => x.type !== "rest")) {
+      expect(w.hrCap, w.date).toBeGreaterThan(0);
+      expect(w.pace, w.date).toBeDefined();
+      if (w.date <= "2026-12-06") expect(w.type, w.date).toBe("easy");
+    }
+  });
+
+  it("stride and threshold-minute sessions convert to Garmin workouts with repeat groups", async () => {
+    const { TLV_PLAN } = await import("./plan");
+    const { toGarminWorkout } = await import("./garmin/mappers");
+    for (const w of TLV_PLAN.filter((x) => x.steps?.some((s) => s.kind === "repeat"))) {
+      const g = toGarminWorkout(w);
+      const steps = g.workoutSegments[0].workoutSteps;
+      expect(steps.some((s: { type: string }) => s.type === "RepeatGroupDTO"), w.date).toBe(true);
+    }
+  });
+
+  it("Tel Aviv goal is set: 3:36 at 5:07/km", async () => {
+    const { RACES } = await import("./plan");
+    expect(RACES.find((r) => r.id === "tlv-2027")).toMatchObject({ goalPace: 307, goalTime: "3:36:00" });
+  });
+});
