@@ -55,8 +55,18 @@ describe("TRX content", () => {
     }
   });
 
-  it("abs (knee tuck) are in every preset session", () => {
-    for (const s of SESSIONS) expect(s.exercises, s.id).toContain("knee-tuck");
+  it("abs (knee tuck) and the strap-assisted sit-up are in every preset session", () => {
+    for (const s of SESSIONS) {
+      expect(s.exercises, s.id).toContain("knee-tuck");
+      expect(s.exercises, s.id).toContain("situp");
+    }
+  });
+
+  it("the sit-up is added to every own workout, but an empty pick stays empty", async () => {
+    const { customSession } = await import("./trx");
+    expect(customSession(["row", "squat"]).exercises).toEqual(["row", "squat", "situp"]);
+    expect(customSession(["situp", "row"]).exercises).toEqual(["situp", "row"]); // its place can be changed
+    expect(customSession([]).exercises).toEqual([]);
   });
 
   it("full body A and B are both full sessions of about the same length", () => {
@@ -94,8 +104,8 @@ describe("timer timeline", () => {
     const b = timeline(light, set);
     expect(b[0]).toMatchObject({ kind: "prep", sec: PREP, ex: "squat" });
     const work = b.filter((x) => x.kind === "work");
-    // 7 exercises, side plank twice, 2 rounds
-    expect(work).toHaveLength(16);
+    // 8 exercises (with the sit-up), side plank twice, 2 rounds
+    expect(work).toHaveLength(18);
     expect(b.filter((x) => x.kind === "switch")).toHaveLength(2);
     expect(b.filter((x) => x.kind === "round-rest")).toHaveLength(1);
     expect(b[b.length - 1]).toMatchObject({ kind: "work", ex: "side-plank", side: 2, round: 2 });
@@ -108,8 +118,8 @@ describe("timer timeline", () => {
 
   it("total time adds up", () => {
     const set = { rounds: 1, work: 40, rest: 20, roundRest: 90 };
-    // 6 x 40 + 2 x 30 (side plank) + switch + 6 rests + prep
-    expect(totalSec(timeline(light, set))).toBe(PREP + 6 * 40 + 2 * 30 + SWITCH + 6 * 20);
+    // 7 x 40 + 2 x 30 (side plank) + switch + 7 rests + prep
+    expect(totalSec(timeline(light, set))).toBe(PREP + 7 * 40 + 2 * 30 + SWITCH + 7 * 20);
   });
 });
 
@@ -177,7 +187,7 @@ describe("own workout and rounds", () => {
   it("custom session keeps the chosen order and drops unknown or repeated ids", async () => {
     const { customSession } = await import("./trx");
     const s = customSession(["row", "nope", "squat", "row", 5, "plank"], 3);
-    expect(s).toMatchObject({ id: "custom", exercises: ["row", "squat", "plank"], rounds: 3 });
+    expect(s).toMatchObject({ id: "custom", exercises: ["row", "squat", "plank", "situp"], rounds: 3 });
     expect(customSession("garbage").exercises).toEqual([]);
   });
 

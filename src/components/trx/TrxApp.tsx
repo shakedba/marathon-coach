@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pick } from "@/lib/i18n";
 import { saveTrxCustom } from "@/app/actions";
-import { DEFAULTS, SESSIONS, TRX, WORK_STEPS, customSession, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
+import { ALWAYS, DEFAULTS, SESSIONS, TRX, WORK_STEPS, customSession, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
 import type { Lang, Text } from "@/lib/types";
 import { TrxFigure } from "./TrxFigure";
 import { ExerciseCard } from "./ExerciseCard";
@@ -45,7 +45,8 @@ export function TrxApp({ lang, advice, initial, replaces, today, account }: {
     setPausedRun(loadProgress());
   }, []);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const saveCustom = (ids: string[]) => {
+  const saveCustom = (raw: string[]) => {
+    const ids = customSession(raw).exercises; // adds the always-on sit-up
     setCustom(ids);
     try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(ids)); } catch { /* ignore */ }
     clearTimeout(saveTimer.current);
@@ -188,6 +189,7 @@ export function TrxApp({ lang, advice, initial, replaces, today, account }: {
 }
 
 const AREAS: Area[] = ["legs", "upper", "core"];
+const isAlways = (id: string) => (ALWAYS as readonly string[]).includes(id);
 
 /** Build your own workout from the whole library: add, remove and reorder. */
 function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string[]; onChange: (ids: string[]) => void; onOpen: (id: string) => void }) {
@@ -220,7 +222,9 @@ function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string
                   <button className="link tx" onClick={() => onOpen(id)}>{L(TRX[id].name)}</button>
                   <button onClick={() => move(k, -1)} disabled={k === 0} aria-label={he ? "הזז למעלה" : "Move up"}>▲</button>
                   <button onClick={() => move(k, 1)} disabled={k === ids.length - 1} aria-label={he ? "הזז למטה" : "Move down"}>▼</button>
-                  <button onClick={() => onChange(ids.filter((x) => x !== id))} aria-label={he ? "הסר" : "Remove"}>✕</button>
+                  {isAlways(id)
+                    ? <span className="muted trx-always" title={he ? "בכל אימון" : "In every workout"}>{he ? "תמיד" : "always"}</span>
+                    : <button onClick={() => onChange(ids.filter((x) => x !== id))} aria-label={he ? "הסר" : "Remove"}>✕</button>}
                 </li>
               ))}
             </ol>
@@ -244,7 +248,7 @@ function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string
                     <span className="trx-thumb"><TrxFigure rig={e.rig} playing={false} label={L(e.name)} /></span>
                     <span className="tx"><b>{L(e.name)}</b><span className="muted">{L(e.target)}</span></span>
                   </button>
-                  <button className={`trx-add${on ? " on" : ""}`} aria-pressed={on} onClick={() => onChange(on ? ids.filter((x) => x !== id) : [...ids, id])}>
+                  <button className={`trx-add${on ? " on" : ""}`} aria-pressed={on} disabled={on && isAlways(id)} title={isAlways(id) ? (he ? "בכל אימון" : "In every workout") : undefined} onClick={() => onChange(on ? ids.filter((x) => x !== id) : [...ids, id])}>
                     {on ? "✓" : "+"}<span className="sr">{on ? (he ? "הסר מהאימון" : "Remove") : (he ? "הוסף לאימון" : "Add")}</span>
                   </button>
                 </li>

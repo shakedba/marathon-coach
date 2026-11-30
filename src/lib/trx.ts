@@ -296,6 +296,26 @@ export const TRX: Record<string, TrxExercise> = {
       b: { hip: [106, 74], torso: 104, footN: [84, 94], footF: [82, 94], handN: [142, 119], handF: [140, 119], toeN: 10, toeF: 10 },
     },
   },
+  situp: {
+    name: t("Assisted sit-up (holding the straps)", "כפיפות בטן בעזרת הרצועה"),
+    area: "core",
+    target: t("Abs, hip flexors", "שרירי הבטן, כופפי ירך"),
+    setup: t("Straps mid-length. Lie on your back with the feet toward the anchor, knees bent, feet flat; hold the handles with straight arms.", "רצועות באורך בינוני. שוכבים על הגב עם הרגליים לכיוון העוגן, ברכיים כפופות וכפות רגליים על הרצפה; אוחזים בידיות בידיים ישרות."),
+    steps: [
+      t("Start lying down, shoulders on the floor, light tension in the straps.", "מתחילים בשכיבה, כתפיים על הרצפה, מתח קל ברצועות."),
+      t("Curl up: chin to chest, then the back peels off the floor until you sit up. The straps help only as much as needed.", "עולים בגלגול: סנטר לחזה, ואז הגב מתקלף מהרצפה עד ישיבה. הרצועות עוזרות רק כמה שצריך."),
+      t("Lower slowly, vertebra by vertebra, back to the floor.", "יורדים לאט, חוליה אחרי חוליה, חזרה לרצפה."),
+    ],
+    cue: t("The abs do the work; the arms only guide.", "הבטן עושה את העבודה; הידיים רק מכוונות."),
+    mistake: t("Yanking up with the arms or pulling on the neck.", "לקפוץ למעלה בכוח הידיים או למשוך את הצוואר."),
+    easier: t("Move closer to the anchor for more help from the straps.", "להתקרב לעוגן כדי לקבל יותר עזרה מהרצועות."),
+    harder: t("Less help from the arms; 3 s on the way down.", "פחות עזרה מהידיים; 3 שניות בירידה."),
+    rig: {
+      kneeN: -1, kneeF: -1, elbowN: 1, elbowF: 1, anchor: [190, 4], strapTo: "hands",
+      a: { hip: [80, 113], torso: -88, head: -90, footN: [118, 119], footF: [116, 119], handN: [74, 90], handF: [72, 91], toeN: 90, toeF: 90 },
+      b: { hip: [80, 113], torso: -30, footN: [118, 119], footF: [116, 119], handN: [93, 63], handF: [91, 64], toeN: 90, toeF: 90 },
+    },
+  },
   "side-plank": {
     name: t("Side plank, feet in the straps", "פלאנק צד, רגליים ברצועות"),
     area: "core",
@@ -371,36 +391,38 @@ export interface Session {
 /**
  * Athlete's rules (29 Nov 2026): abs in every session (the knee tuck, "TRX crunch"),
  * and leg work in every session; the upper-body day keeps its legs light.
+ * 30 Nov 2026: the strap-assisted sit-up is in every workout, own workouts included.
  */
 export const ABS = "knee-tuck";
+export const ALWAYS = ["situp"] as const;
 
 export const SESSIONS: Session[] = [
   {
     id: "full",
     name: t("Full body A", "כל הגוף A"),
     sub: t("Legs, upper body and core. Build weeks, alternating with B.", "רגליים, פלג גוף עליון וליבה. שבועות בנייה, לסירוגין עם B."),
-    exercises: ["squat", "row", "bulgarian", "chest-press", "hamstring-curl", "y-fly", "single-leg-squat", "plank", "knee-tuck", "side-plank"],
+    exercises: ["squat", "row", "bulgarian", "chest-press", "hamstring-curl", "y-fly", "single-leg-squat", "plank", "situp", "knee-tuck", "side-plank"],
     rounds: 3,
   },
   {
     id: "full-b",
     name: t("Full body B", "כל הגוף B"),
     sub: t("Lunges, running drive, arms and rotation. Build weeks, alternating with A.", "לאנג'ים, דחיפת ריצה, ידיים וסיבובים. שבועות בנייה, לסירוגין עם A."),
-    exercises: ["lunge", "row", "sprinter-start", "triceps", "hamstring-curl", "torso-rotation", "mountain-climber", "pike", "knee-tuck", "side-plank"],
+    exercises: ["lunge", "row", "sprinter-start", "triceps", "hamstring-curl", "torso-rotation", "mountain-climber", "pike", "situp", "knee-tuck", "side-plank"],
     rounds: 3,
   },
   {
     id: "light",
     name: t("Light", "קל"),
     sub: t("Recovery, cutback and taper weeks.", "שבועות התאוששות, הורדה וטייפר."),
-    exercises: ["squat", "row", "hamstring-curl", "chest-press", "plank", "knee-tuck", "side-plank"],
+    exercises: ["squat", "row", "hamstring-curl", "chest-press", "plank", "situp", "knee-tuck", "side-plank"],
     rounds: 2,
   },
   {
     id: "upper",
     name: t("Upper body + core, light legs", "פלג גוף עליון + ליבה, רגליים קלות"),
     sub: t("Legs light only: the day before a long run or with a leg niggle.", "רגליים בקלות בלבד: יום לפני ריצה ארוכה או עם כאב ברגל."),
-    exercises: ["squat", "row", "chest-press", "lunge", "triceps", "y-fly", "torso-rotation", "plank", "knee-tuck", "side-plank"],
+    exercises: ["squat", "row", "chest-press", "lunge", "triceps", "y-fly", "torso-rotation", "plank", "situp", "knee-tuck", "side-plank"],
     rounds: 2,
   },
 ];
@@ -414,7 +436,8 @@ export function customSession(ids: unknown, rounds = 2): Session {
     id: "custom",
     name: t("My workout", "האימון שלי"),
     sub: t("Pick exercises from the library and set the order.", "בוחרים תרגילים מהספרייה וקובעים את הסדר."),
-    exercises: [...new Set(list)],
+    // The always-on exercises are added at the end if missing; their place can still be changed.
+    exercises: list.length ? [...new Set([...list, ...ALWAYS])] : [],
     rounds,
   };
 }
