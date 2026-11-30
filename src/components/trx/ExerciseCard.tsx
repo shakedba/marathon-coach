@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { pick } from "@/lib/i18n";
 import { TRX } from "@/lib/trx";
+import { FORM, PART } from "@/lib/trx-form";
 import type { Lang, Text } from "@/lib/types";
 import { TrxFigure } from "./TrxFigure";
 
@@ -35,6 +36,19 @@ export function ExerciseCard({ id, lang, full, paused }: { id: string; lang: Lan
         {e.steps.map((s, i) => <li key={i}>{L(s)}</li>)}
       </ol>
       <p style={{ margin: "6px 0" }}>✅ <b>{he ? "דגש: " : "Focus: "}</b>{L(e.cue)}</p>
+      {FORM[id] && (
+        <details className="trx-form" open={full}>
+          <summary>🧑‍🏫 {he ? "דגשי מאמנת: כל הגוף, איבר אחרי איבר" : "Coach's form cues, part by part"}</summary>
+          <dl>
+            {FORM[id].map((f, k) => (
+              <div key={k}>
+                <dt>{L(PART[f.part])}</dt>
+                <dd>{L(f.cue)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
       {full && (
         <>
           <p style={{ margin: "6px 0" }}>⚠️ <b>{he ? "טעות נפוצה: " : "Common mistake: "}</b>{L(e.mistake)}</p>

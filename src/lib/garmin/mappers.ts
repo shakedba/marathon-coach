@@ -151,3 +151,16 @@ export function mapWellness(date: string, parts: { hrv?: any; sleep?: any; bb?: 
     ...(parts.status ? mapTrainingStatus(parts.status) : {}),
   };
 }
+
+/** Garmin Connect manual-activity payload for a strength session (private, calories auto-calculated). */
+export function garminManualActivity(a: { name: string; description: string; startLocal: string; durationSec: number }, timeZone = "Asia/Jerusalem") {
+  return {
+    activityTypeDTO: { typeKey: "strength_training" },
+    accessControlRuleDTO: { typeId: 2, typeKey: "private" },
+    timeZoneUnitDTO: { unitKey: timeZone },
+    activityName: a.name,
+    description: a.description,
+    metadataDTO: { autoCalcCalories: true },
+    summaryDTO: { startTimeLocal: `${a.startLocal}.0`, distance: 0, duration: a.durationSec },
+  };
+}

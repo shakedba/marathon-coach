@@ -17,8 +17,12 @@ const env = () => {
 /** Client ID in use (not secret: it appears in every Strava authorize link). */
 export const stravaClientId = () => process.env.STRAVA_CLIENT_ID?.trim() || null;
 
+/** Read for sync; write only to add workouts recorded without a watch (TRX). */
+export const STRAVA_SCOPE = "activity:read_all,activity:write";
+export const canWrite = (scope: string | null | undefined) => !!scope && scope.split(",").includes("activity:write");
+
 export function authorizeUrl(redirectUri: string, state: string) {
-  const p = new URLSearchParams({ client_id: env().id, redirect_uri: redirectUri, response_type: "code", approval_prompt: "auto", scope: "activity:read_all", state });
+  const p = new URLSearchParams({ client_id: env().id, redirect_uri: redirectUri, response_type: "code", approval_prompt: "force", scope: STRAVA_SCOPE, state });
   return `https://www.strava.com/oauth/authorize?${p}`;
 }
 
@@ -45,6 +49,19 @@ export class Strava {
       this.refreshed = true;
     }
     return `Bearer ${this.tokens.access_token}`;
+  }
+  /** Manual activity (no GPS). Needs the activity:write scope. Returns the new id as a string (64-bit). */
+  async createActivity(a: { name: string; description: string; startLocal: string; durationSec: number }): Promise<string> {
+    const r = await fetch("https://www.strava.com/api/v3/activities", {
+      method: "POST",
+      headers: { Authorization: await this.bearer(), "Content-Type": "application/json" },
+      body: JSON.stringify({ name: a.name, description: a.description, sport_type: "WeightTraining", start_date_local: a.startLocal, elapsed_time: a.durationSec }),
+    });
+    if (r.status === 401 || r.status === 403) throw new Error("Strava: no permission to add activities - reconnect Strava in Settings");
+    if (!r.ok) throw new Error(`Strava create activity ${r.status}`);
+    const id = stravaId(parseStravaJson(await r.text())?.id);
+    if (!id) throw new Error("Strava: unexpected response");
+    return id;
   }
   async activities(page: number, after?: number): Promise<StravaActivity[]> {
     const p = new URLSearchParams({ page: String(page), per_page: "100" });

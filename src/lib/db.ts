@@ -235,17 +235,38 @@ export async function recordLogin(ok: boolean) {
 }
 
 // ---------- TRX ----------
-export interface TrxLog { id?: number; date: string; session: string; exercises: number; rounds: number; work: number; rest: number; minutes: number; rpe: number | null }
+export interface TrxLog {
+  id?: number; date: string; session: string; exercises: number; rounds: number; work: number; rest: number; minutes: number; rpe: number | null;
+  startLocal?: string | null; exIds?: string[] | null; garminId?: string | null; stravaId?: string | null;
+}
 export async function addTrxLog(l: TrxLog): Promise<number> {
   const r = await q(
-    "INSERT INTO trx_log(date,session,exercises,rounds,work,rest,minutes,rpe) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
-    [l.date, l.session, l.exercises, l.rounds, l.work, l.rest, l.minutes, l.rpe],
+    "INSERT INTO trx_log(date,session,exercises,rounds,work,rest,minutes,rpe,start_local,ex_ids) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb) RETURNING id",
+    [l.date, l.session, l.exercises, l.rounds, l.work, l.rest, l.minutes, l.rpe, l.startLocal ?? null, l.exIds ? JSON.stringify(l.exIds) : null],
   );
   return Number(r[0].id);
 }
+const TRX_COLS = "id, to_char(date,'YYYY-MM-DD') AS date, session, exercises, rounds, work, rest, minutes, rpe, start_local, ex_ids, garmin_id, strava_id";
+const trxRow = (x: Row): TrxLog => ({
+  id: Number(x.id), date: String(x.date), session: String(x.session), exercises: Number(x.exercises), rounds: Number(x.rounds),
+  work: Number(x.work), rest: Number(x.rest), minutes: Number(x.minutes), rpe: x.rpe == null ? null : Number(x.rpe),
+  startLocal: x.start_local ?? null, exIds: Array.isArray(x.ex_ids) ? x.ex_ids : null, garminId: x.garmin_id ?? null, stravaId: x.strava_id ?? null,
+});
 export async function recentTrxLogs(limit = 10): Promise<TrxLog[]> {
-  const r = await q("SELECT id, to_char(date,'YYYY-MM-DD') AS date, session, exercises, rounds, work, rest, minutes, rpe FROM trx_log ORDER BY date DESC, id DESC LIMIT $1", [limit]);
-  return r.map((x) => ({ id: Number(x.id), date: String(x.date), session: String(x.session), exercises: Number(x.exercises), rounds: Number(x.rounds), work: Number(x.work), rest: Number(x.rest), minutes: Number(x.minutes), rpe: x.rpe == null ? null : Number(x.rpe) }));
+  return (await q(`SELECT ${TRX_COLS} FROM trx_log ORDER BY date DESC, id DESC LIMIT $1`, [limit])).map(trxRow);
+}
+export async function getTrxLog(id: number): Promise<TrxLog | null> {
+  const r = await q(`SELECT ${TRX_COLS} FROM trx_log WHERE id=$1`, [id]);
+  return r[0] ? trxRow(r[0]) : null;
+}
+export async function setTrxStart(id: number, startLocal: string) {
+  await q("UPDATE trx_log SET start_local=$2 WHERE id=$1", [id, startLocal]);
+}
+/** Records where a workout was sent. Only fills an empty slot, so a double tap can't overwrite the first id. */
+export async function setTrxPushed(id: number, target: "garmin" | "strava", extId: string): Promise<boolean> {
+  const col = target === "garmin" ? "garmin_id" : "strava_id";
+  const r = await q(`UPDATE trx_log SET ${col}=$2 WHERE id=$1 AND ${col} IS NULL RETURNING id`, [id, extId]);
+  return r.length > 0;
 }
 
 // ---------- privacy ----------
