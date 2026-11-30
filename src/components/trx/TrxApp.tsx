@@ -7,6 +7,7 @@ import { ALWAYS, DEFAULTS, SESSIONS, TRX, WORK_STEPS, customSession, suggestWork
 import type { Lang, Text } from "@/lib/types";
 import { TrxFigure } from "./TrxFigure";
 import { ExerciseCard } from "./ExerciseCard";
+import { TrxPush, type Links } from "./TrxPush";
 import { TrxPlayer, clearProgress, loadProgress, unlockAudio, type Progress } from "./TrxPlayer";
 
 const KEY = "mc-trx-settings";
@@ -21,10 +22,11 @@ type View = { v: "home" } | { v: "ex"; id: string } | { v: "play"; session: Sess
 
 export interface Replaces { date: string; title: string; today: boolean }
 
-export function TrxApp({ lang, advice, initial, replaces, today, account }: {
+export function TrxApp({ lang, advice, initial, replaces, today, account, links }: {
   lang: Lang; advice: Advice; initial: { session: Session["id"]; rounds: number } | null; replaces: Replaces | null;
-  today: string; account: { custom: string[] | null; logs: LoggedTrx[] };
+  today: string; account: { custom: string[] | null; logs: LoggedTrx[] }; links: Links;
 }) {
+  const [openPush, setOpenPush] = useState<number | null>(null);
   const he = lang === "he";
   const L = (x: Text) => pick(lang, x);
   const [view, setView] = useState<View>({ v: "home" });
@@ -65,7 +67,7 @@ export function TrxApp({ lang, advice, initial, replaces, today, account }: {
   const minutes = useMemo(() => Math.round(totalSec(timeline(session, set)) / 60), [session, set]);
 
   if (view.v === "play") {
-    return <TrxPlayer lang={lang} session={view.session} settings={view.settings} resume={view.resume} replaces={replaces} today={today}
+    return <TrxPlayer lang={lang} session={view.session} settings={view.settings} resume={view.resume} replaces={replaces} today={today} links={links}
       onExit={() => { setPausedRun(null); setView({ v: "home" }); }} />;
   }
 
@@ -158,9 +160,22 @@ export function TrxApp({ lang, advice, initial, replaces, today, account }: {
           <h2>{he ? "אימונים אחרונים" : "Recent workouts"}</h2>
           <ul className="trx-hist card">
             {account.logs.slice(0, 5).map((l) => (
-              <li key={l.date + l.session + l.minutes + (l as { id?: number }).id} className="spread">
-                <span><bdi className="ltr">{l.date.slice(8)}/{l.date.slice(5, 7)}</bdi> · {L((SESSIONS.find((x) => x.id === l.session) ?? customSession([])).name)}</span>
-                <span className="muted">{l.rounds}×{l.exercises} · {l.work}{he ? "ש'" : "s"} · {l.minutes} {he ? "דק'" : "min"}{l.rpe ? ` · RPE ${l.rpe}` : ""}</span>
+              <li key={l.id ?? l.date + l.session + l.minutes}>
+                <div className="spread">
+                  <span><bdi className="ltr">{l.date.slice(8)}/{l.date.slice(5, 7)}</bdi> · {L((SESSIONS.find((x) => x.id === l.session) ?? customSession([])).name)}</span>
+                  <span className="muted">{l.rounds}×{l.exercises} · {l.work}{he ? "ש'" : "s"} · {l.minutes} {he ? "דק'" : "min"}{l.rpe ? ` · RPE ${l.rpe}` : ""}</span>
+                </div>
+                <div className="spread" style={{ marginTop: 2 }}>
+                  <span className="muted" style={{ fontSize: ".85rem" }}>
+                    {l.garminId ? "✓ Garmin " : ""}{l.stravaId ? "✓ Strava" : ""}
+                  </span>
+                  {l.id && (links.garmin || links.strava !== "none") && (!l.garminId || (links.strava === "write" && !l.stravaId)) && (
+                    <button className="link" onClick={() => setOpenPush(openPush === l.id ? null : l.id!)} aria-expanded={openPush === l.id}>
+                      {he ? "שלח לגרמין / סטראבה" : "Send to Garmin / Strava"}
+                    </button>
+                  )}
+                </div>
+                {openPush === l.id && l.id && <TrxPush lang={lang} log={{ ...l, id: l.id }} links={links} />}
               </li>
             ))}
           </ul>

@@ -154,14 +154,84 @@ export async function rateEffort(form: FormData): Promise<{ ok: boolean; message
 // ---------- TRX ----------
 
 /** Save a finished TRX workout (with optional session RPE); optionally marks the planned strength session it replaced as done. */
-export async function logTrx(input: unknown): Promise<{ ok: boolean }> {
+export async function logTrx(input: unknown): Promise<{ ok: boolean; id?: number }> {
   const { parseTrxLog } = await import("@/lib/trx");
   const v = parseTrxLog(input, todayLocal());
   if (!v) return { ok: false };
-  await db.addTrxLog(v.log);
+  const id = await db.addTrxLog(v.log);
   if (v.markStrength) await db.setExtraStatus(v.log.date, "strength", "done");
   revalidatePath("/", "layout");
-  return { ok: true };
+  return { ok: true, id };
+}
+
+export type PushResult = { target: "garmin" | "strava"; ok: boolean; id?: string; message?: string };
+
+/**
+ * Sends a logged TRX workout to Garmin Connect and/or Strava as a manual strength activity
+ * (for sessions done without starting the watch). Each target is sent at most once.
+ */
+export async function pushTrx(input: unknown): Promise<{ ok: boolean; results: PushResult[] }> {
+  const { parseStartLocal, trxActivity } = await import("@/lib/trx");
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const id = Number(o.id);
+  const targets = (Array.isArray(o.targets) ? o.targets : []).filter((t): t is "garmin" | "strava" => t === "garmin" || t === "strava");
+  if (!Number.isInteger(id) || id < 1 || !targets.length) return { ok: false, results: [] };
+  const log = await db.getTrxLog(id);
+  if (!log) return { ok: false, results: [] };
+  const today = todayLocal();
+  const now = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Jerusalem" }).replace(" ", "T").slice(0, 19);
+  const start = parseStartLocal(o.startLocal, today, now) ?? log.startLocal;
+  if (!start || start.slice(0, 10) !== log.date) return { ok: false, results: [{ target: targets[0], ok: false, message: "start time must be on the workout's day" }] };
+  if (start !== log.startLocal) await db.setTrxStart(id, start);
+  const draft = trxActivity(log, start, await getLang());
+  const results: PushResult[] = [];
+
+  if (targets.includes("garmin")) {
+    if (log.garminId) results.push({ target: "garmin", ok: true, id: log.garminId, message: "already sent" });
+    else {
+      const g = await garminClient();
+      if (!g) results.push({ target: "garmin", ok: false, message: "Garmin not connected" });
+      else {
+        try {
+          const { garminManualActivity } = await import("@/lib/garmin/mappers");
+          const r = await g.createManualActivity(garminManualActivity(draft));
+          const gid = r?.activityId != null ? String(r.activityId) : "";
+          if (!gid) throw new Error("Garmin: unexpected response");
+          await db.setTrxPushed(id, "garmin", gid);
+          results.push({ target: "garmin", ok: true, id: gid });
+        } catch (e) {
+          results.push({ target: "garmin", ok: false, message: e instanceof Error ? e.message : "Garmin error" });
+        } finally {
+          await persistGarmin(g);
+        }
+      }
+    }
+  }
+
+  if (targets.includes("strava")) {
+    if (log.stravaId) results.push({ target: "strava", ok: true, id: log.stravaId, message: "already sent" });
+    else {
+      const { stravaClient } = await import("@/lib/sync");
+      const { canWrite } = await import("@/lib/strava/client");
+      const { encrypt } = await import("@/lib/crypto");
+      const s = await stravaClient();
+      if (!s) results.push({ target: "strava", ok: false, message: "Strava not connected" });
+      else if (!canWrite(await db.kvGet<string>("strava_scope"))) results.push({ target: "strava", ok: false, message: "reconnect Strava in Settings to allow adding workouts" });
+      else {
+        try {
+          const sid = await s.createActivity(draft);
+          await db.setTrxPushed(id, "strava", sid);
+          results.push({ target: "strava", ok: true, id: sid });
+        } catch (e) {
+          results.push({ target: "strava", ok: false, message: e instanceof Error ? e.message : "Strava error" });
+        } finally {
+          if (s.refreshed) await db.kvSet("strava_tokens", encrypt(s.tokens));
+        }
+      }
+    }
+  }
+  revalidatePath("/trx");
+  return { ok: results.every((r) => r.ok), results };
 }
 
 /** "My workout" is kept in the account so it shows on every device. */

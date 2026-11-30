@@ -103,6 +103,11 @@ CREATE TABLE IF NOT EXISTS trx_log (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS trx_log_date ON trx_log (date);
+-- Start time and exercise list (for sending the workout to Garmin / Strava) and the ids it got there.
+ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS start_local text;
+ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS ex_ids jsonb;
+ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS garmin_id text;
+ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS strava_id text;
 
 -- Garmin load (derived numbers only, no raw payloads)
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS training_load double precision;

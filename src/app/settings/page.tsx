@@ -10,7 +10,7 @@ import { tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { headers } from "next/headers";
 import { appOrigin } from "@/lib/origin";
-import { stravaClientId } from "@/lib/strava/client";
+import { canWrite, stravaClientId } from "@/lib/strava/client";
 import { syncProblem } from "@/lib/sync-errors";
 import { pick } from "@/lib/i18n";
 
@@ -35,6 +35,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     db.activityCount(), db.kvGet<{ displayName: string }>("garmin_profile"),
     db.kvGet<{ at: string; errors: string[] }>("last_sync"),
   ]);
+  const stravaWrite = canWrite(await db.kvGet<string>("strava_scope"));
   return (
     <>
       <h1>{t("settings")}</h1>
@@ -87,6 +88,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </details>
         )}
         {strava ? <p className="muted">{sh?.done ? `${t("history")} ✓` : `${t("history")}: page ${sh?.page ?? 1}…`}</p> : <StravaConnectLink label={t("connectStrava")} pending={t("fb_connecting")} />}
+        {strava && !stravaWrite && (
+          <>
+            <p className="muted" style={{ margin: "6px 0" }}>
+              {lang === "he"
+                ? "כדי לשלוח לסטראבה אימוני TRX שנעשו בלי שעון, צריך לחבר מחדש ולאשר גם הוספת פעילויות (activity:write)."
+                : "To send TRX workouts done without a watch to Strava, reconnect and also allow adding activities (activity:write)."}
+            </p>
+            <StravaConnectLink label={lang === "he" ? "חבר מחדש את סטראבה" : "Reconnect Strava"} pending={t("fb_connecting")} />
+          </>
+        )}
       </div>
 
       <div className="card">

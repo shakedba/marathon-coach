@@ -14,6 +14,8 @@ export async function GET(req: NextRequest) {
   if (!code || !state || !expected || state !== expected) return fail();
   try {
     await db.kvSet("strava_tokens", encrypt(await exchangeCode(code)));
+    // Strava returns the scopes the athlete actually granted (the write box can be unticked).
+    await db.kvSet("strava_scope", url.searchParams.get("scope") ?? "");
     const res = NextResponse.redirect(new URL("/settings", appOrigin(req.headers)));
     res.cookies.delete("strava_state");
     return res;

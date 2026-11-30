@@ -7,6 +7,7 @@ import { ROUND_WORD, TRX, timeline, totalSec, type Block, type Session, type Set
 import type { Lang } from "@/lib/types";
 import { useToast } from "../Toast";
 import { ExerciseCard } from "./ExerciseCard";
+import { TrxPush, type Links } from "./TrxPush";
 import type { Replaces } from "./TrxApp";
 
 let sharedAudio: AudioContext | null = null;
@@ -44,8 +45,8 @@ export function clearProgress() {
  * throttled tab doesn't make it drift. Beeps for the last 3 s, a voice cue
  * for what comes next, a clear "round done" screen, and the screen stays on.
  */
-export function TrxPlayer({ lang, session, settings, replaces, resume, today, onExit }: {
-  lang: Lang; session: Session; settings: Settings; replaces: Replaces | null; today: string;
+export function TrxPlayer({ lang, session, settings, replaces, resume, today, links, onExit }: {
+  lang: Lang; session: Session; settings: Settings; replaces: Replaces | null; today: string; links: Links;
   resume?: { i: number; leftMs: number } | null; onExit: () => void;
 }) {
   const he = lang === "he";
@@ -216,7 +217,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, on
   const modeLabel = mode === "voice" ? (he ? "🗣 קול" : "🗣 Voice") : mode === "beeps" ? (he ? "🔔 צפצופים" : "🔔 Beeps") : (he ? "🌙 שקט" : "🌙 Quiet");
 
   if (done || !b) {
-    return <Finished lang={lang} session={session} settings={settings} minutes={Math.max(1, Math.round(total / 60))} replaces={replaces} today={today} night={mode === "night"} onExit={() => { clearProgress(); onExit(); }} />;
+    return <Finished lang={lang} session={session} settings={settings} minutes={Math.max(1, Math.round(total / 60))} replaces={replaces} today={today} links={links} night={mode === "night"} onExit={() => { clearProgress(); onExit(); }} />;
   }
 
   const isRest = b.kind !== "work";
@@ -294,9 +295,12 @@ function RoundDots({ round, of, done, he }: { round: number; of: number; done: b
 }
 
 /** End screen: rate the session (RPE 1-10) and save it to the log; marks the planned strength session it replaced. */
-function Finished({ lang, session, settings, minutes, replaces, today, night, onExit }: {
-  lang: Lang; session: Session; settings: Settings; minutes: number; replaces: Replaces | null; today: string; night: boolean; onExit: () => void;
+function Finished({ lang, session, settings, minutes, replaces, today, links, night, onExit }: {
+  lang: Lang; session: Session; settings: Settings; minutes: number; replaces: Replaces | null; today: string; links: Links; night: boolean; onExit: () => void;
 }) {
+  // Local wall-clock start of the workout (now minus its length), as the device shows it.
+  const [startLocal] = useState(() => new Date(Date.now() - minutes * 60_000).toLocaleString("sv-SE").replace(" ", "T").slice(0, 19));
+  const [logId, setLogId] = useState<number | null>(null);
   const he = lang === "he";
   const toast = useToast();
   const router = useRouter();
@@ -307,13 +311,14 @@ function Finished({ lang, session, settings, minutes, replaces, today, night, on
     const r = await logTrx({
       date: replaces?.date ?? today, session: session.id, exercises: session.exercises.length, rounds: session.rounds,
       work: settings.work, rest: settings.rest, minutes, rpe, markStrength: !!replaces,
-    }).catch(() => ({ ok: false }));
+      startLocal, exIds: session.exercises,
+    }).catch(() => ({ ok: false as const, id: undefined }));
     setBusy(null);
     if (!r.ok) { toast("error", he ? "לא נשמר. נסה שוב." : "Not saved. Try again."); return; }
     setSaved(true);
+    if (r.id) setLogId(r.id);
     clearProgress();
     toast("success", replaces ? (he ? `נשמר, ו"${replaces.title}" סומן כבוצע` : `Saved, "${replaces.title}" marked done`) : (he ? "האימון נשמר ביומן" : "Workout saved"));
-    if (replaces) router.push(`/day/${replaces.date}`);
   };
   return (
     <div className={`trx trx-play done${night ? " night" : ""}`}>
@@ -334,9 +339,17 @@ function Finished({ lang, session, settings, minutes, replaces, today, night, on
           </button>
         </div>
       ) : (
-        <p className="muted">{he ? "נשמר. עכשיו 5 דקות גמישות." : "Saved. Now 5 min of mobility."}</p>
+        <>
+          <p className="muted">{he ? "נשמר. עכשיו 5 דקות גמישות." : "Saved. Now 5 min of mobility."}</p>
+          {logId && (links.garmin || links.strava !== "none") && (
+            <div className="card" style={{ textAlign: "start", maxWidth: 460, margin: "0 auto 12px" }}>
+              <TrxPush lang={lang} links={links} defaultStart={startLocal}
+                log={{ id: logId, date: replaces?.date ?? today, session: session.id, exercises: session.exercises.length, rounds: session.rounds, work: settings.work, rest: settings.rest, minutes, rpe: null, startLocal: (replaces?.date ?? today) === startLocal.slice(0, 10) ? startLocal : null }} />
+            </div>
+          )}
+        </>
       )}
-      <button className={saved ? "primary" : ""} onClick={() => { if (saved) router.refresh(); onExit(); }}>{he ? (saved ? "חזרה" : "יציאה בלי לשמור") : (saved ? "Back" : "Leave without saving")}</button>
+      <button className={saved ? "primary" : ""} onClick={() => { if (saved && replaces) { router.push(`/day/${replaces.date}`); return; } if (saved) router.refresh(); onExit(); }}>{he ? (saved ? "חזרה" : "יציאה בלי לשמור") : (saved ? "Back" : "Leave without saving")}</button>
     </div>
   );
 }

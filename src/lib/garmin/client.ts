@@ -325,6 +325,10 @@ export class Garmin {
   scheduleWorkout(workoutId: number, date: string) {
     return this.api<{ workoutScheduleId?: number }>(`/workout-service/schedule/${workoutId}`, { method: "POST", body: { date } });
   }
+  /** A manual activity (no device file), e.g. a strength session done without starting the watch. */
+  createManualActivity(body: unknown) {
+    return this.api<{ activityId?: number | string }>("/activity-service/activity", { method: "POST", body });
+  }
   deleteWorkout(workoutId: number) {
     return this.api(`/workout-service/workout/${workoutId}`, { method: "DELETE" }).catch(() => null);
   }

@@ -6,8 +6,9 @@
 import { diffDays, weekStart } from "./dates";
 import type { Extra } from "./extras";
 import { RACES, TLV_OUTLINE } from "./plan";
+import { pick } from "./i18n";
 import type { Rig } from "./trx-figure";
-import type { Text } from "./types";
+import type { Lang, Text } from "./types";
 
 const t = (en: string, he: string): Text => ({ en, he });
 
@@ -553,7 +554,10 @@ export const trxHref = (date: string, alt: TrxAlt) => `/trx?s=${alt.session}&r=$
 export const WORK_STEPS = [30, 35, 40, 45, 50] as const;
 const SESSION_IDS = new Set(["full", "full-b", "light", "upper", "custom"]);
 
-export interface LoggedTrx { date: string; session: string; exercises: number; rounds: number; work: number; rest: number; minutes: number; rpe: number | null }
+export interface LoggedTrx {
+  id?: number; date: string; session: string; exercises: number; rounds: number; work: number; rest: number; minutes: number; rpe: number | null;
+  startLocal?: string | null; exIds?: string[] | null; garminId?: string | null; stravaId?: string | null;
+}
 
 /** Validates a finished-workout payload from the client. Dates can't be in the future or more than 2 weeks back. */
 export function parseTrxLog(input: unknown, today: string): { log: LoggedTrx; markStrength: boolean } | null {
@@ -566,7 +570,15 @@ export function parseTrxLog(input: unknown, today: string): { log: LoggedTrx; ma
   const exercises = int(o.exercises, 1, 20), rounds = int(o.rounds, 1, 5), work = int(o.work, 10, 120), rest = int(o.rest, 0, 120), minutes = int(o.minutes, 1, 180);
   const rpe = o.rpe == null ? null : int(o.rpe, 1, 10);
   if (!session || !exercises || !rounds || !work || rest == null || !minutes || (o.rpe != null && rpe == null)) return null;
-  return { log: { date, session, exercises, rounds, work, rest, minutes, rpe }, markStrength: o.markStrength === true };
+  const log: LoggedTrx = { date, session, exercises, rounds, work, rest, minutes, rpe };
+  // Optional: when it started and what was done (used when sending it to Garmin / Strava).
+  const start = parseStartLocal(o.startLocal, today);
+  if (start && start.slice(0, 10) === date) log.startLocal = start;
+  if (Array.isArray(o.exIds)) {
+    const ids = [...new Set(o.exIds.filter((x): x is string => typeof x === "string" && x in TRX))].slice(0, 20);
+    if (ids.length) log.exIds = ids;
+  }
+  return { log, markStrength: o.markStrength === true };
 }
 
 export interface Suggestion { work: number; dir: "up" | "down"; why: Text }
@@ -590,4 +602,35 @@ export function suggestWork(logs: LoggedTrx[], currentWork: number, today: strin
     return { work: WORK_STEPS[i + 1], dir: "up", why: t(`Your last 2 workouts at ${currentWork} s felt easy: ready for ${WORK_STEPS[i + 1]} s.`, `2 האימונים האחרונים ב-${currentWork} שנ' הרגישו קלים: אפשר לעלות ל-${WORK_STEPS[i + 1]} שנ'.`) };
   }
   return null;
+}
+
+// ---------- sending a workout to Garmin / Strava (when the watch wasn't started) ----------
+
+/** "YYYY-MM-DDTHH:MM[:SS]" local time, not in the future (1 min grace) and at most 14 days back. Returns "YYYY-MM-DDTHH:MM:SS". */
+export function parseStartLocal(v: unknown, today: string, nowLocal?: string): string | null {
+  if (typeof v !== "string") return null;
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(v);
+  if (!m) return null;
+  const [, d, hh, mm, ss = "00"] = m;
+  if (Number.isNaN(Date.parse(d)) || +hh > 23 || +mm > 59 || +ss > 59) return null;
+  if (d > today || diffDays(today, d) > 14) return null;
+  const out = `${d}T${hh}:${mm}:${ss}`;
+  if (nowLocal && out > nowLocal) return null;
+  return out;
+}
+
+export interface ActivityDraft { name: string; description: string; startLocal: string; durationSec: number }
+
+/** What gets created on Garmin / Strava for a logged TRX workout. */
+export function trxActivity(l: LoggedTrx, startLocal: string, lang: Lang): ActivityDraft {
+  const he = lang === "he";
+  const s = SESSIONS.find((x) => x.id === l.session) ?? customSession([]);
+  const name = `TRX · ${pick(lang, s.name)}`;
+  const lines = [
+    he ? `${l.rounds} סבבים × ${l.exercises} תרגילים · ${l.work} שנ' עבודה / ${l.rest} שנ' מנוחה` : `${l.rounds} rounds × ${l.exercises} exercises · ${l.work}s work / ${l.rest}s rest`,
+  ];
+  if (l.rpe) lines.push(`RPE ${l.rpe}/10`);
+  if (l.exIds?.length) lines.push(l.exIds.map((id) => pick(lang, TRX[id].name)).join(" · "));
+  lines.push(he ? "נרשם ממאמן המרתון (בלי שעון)" : "Logged from Marathon Coach (no watch)");
+  return { name, description: lines.join("\n"), startLocal, durationSec: l.minutes * 60 };
 }

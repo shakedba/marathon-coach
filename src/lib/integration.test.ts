@@ -65,6 +65,12 @@ d("integration (postgres)", () => {
     await db.addTrxLog({ date: "2026-12-24", session: "upper", exercises: 6, rounds: 2, work: 40, rest: 20, minutes: 15, rpe: null });
     const l = await db.recentTrxLogs(5);
     expect(l.map((x) => [x.date, x.session, x.rpe])).toEqual([["2026-12-24", "upper", null], ["2026-12-22", "full", 6]]);
+    const id = await db.addTrxLog({ date: "2026-12-25", session: "custom", exercises: 3, rounds: 2, work: 40, rest: 20, minutes: 12, rpe: 5, startLocal: "2026-12-25T07:00:00", exIds: ["row", "situp"] });
+    expect(await db.getTrxLog(id)).toMatchObject({ startLocal: "2026-12-25T07:00:00", exIds: ["row", "situp"], garminId: null, stravaId: null });
+    expect(await db.setTrxPushed(id, "garmin", "111")).toBe(true);
+    expect(await db.setTrxPushed(id, "garmin", "222")).toBe(false); // sent once, first id kept
+    expect(await db.setTrxPushed(id, "strava", "12345678901234567890")).toBe(true);
+    expect(await db.getTrxLog(id)).toMatchObject({ garminId: "111", stravaId: "12345678901234567890" });
     await db.deleteAllData();
     expect(await db.recentTrxLogs(5)).toEqual([]);
   });
