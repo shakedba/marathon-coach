@@ -25,7 +25,9 @@ describe("Tel Aviv weeks (approved 30 Nov 2026)", () => {
       const sat = days[5];
       expect(Math.max(...days.map((d) => d.km))).toBe(sat.km);
       const total = days.reduce((a, d) => a + d.km, 0);
-      expect(total).toBe(TLV_OUTLINE.find((w) => w.weekStart === monday)!.km);
+      // 4 Dec 2026 (athlete): Thu 8 km skipped, Fri 5 -> 10 km easy. Planned 46, actually run 38 (under the outline's 41).
+      const changed = monday === "2026-11-30" ? 5 : 0;
+      expect(total).toBe(TLV_OUTLINE.find((w) => w.weekStart === monday)!.km + changed);
     }
     expect(TLV_PLAN.length).toBe(14);
   });

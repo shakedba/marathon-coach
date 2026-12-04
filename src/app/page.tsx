@@ -38,7 +38,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const past = sel < today;
   const href = (x: string) => (x === today ? "/" : `/?d=${x}`);
   const tomorrowDate = addDays(sel, 1);
-  const [{ days, plan: week, overrides }, proposals, wellness, lastSync, extraStatus, pushes, garmin, tomorrowOv] = await Promise.all([
+  const [{ days, plan: week, overrides, strength }, proposals, wellness, lastSync, extraStatus, pushes, garmin, tomorrowOv] = await Promise.all([
     loadWeek(sel, today),
     db.pendingProposals(),
     db.wellnessBetween(sel, sel),
@@ -57,7 +57,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const rpeDay = sel >= RPE_SINCE;
   const analysis = run ? analyzeRun(plan, run, rpeDay ? day.status?.feel ?? null : undefined) : null;
   const unanswered = isToday ? days.filter((x) => x.state === "missed" && !x.status) : [];
-  const extras = extrasFor(sel, overrides);
+  const extras = extrasFor(sel, overrides, strength);
   const race = RACES.find((r) => r.date >= today);
   const w = wellness[0];
   const flag = isToday && plan.type !== "rest" && !run ? readinessFlag(w) : null;

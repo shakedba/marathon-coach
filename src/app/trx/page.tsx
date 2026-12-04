@@ -1,6 +1,6 @@
 import { TrxApp } from "@/components/trx/TrxApp";
 import { todayLocal } from "@/lib/dates";
-import { strengthFor } from "@/lib/extras";
+import { strengthOn } from "@/lib/extras";
 import { pick } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import * as db from "@/lib/db";
@@ -15,7 +15,8 @@ export default async function TrxPage({ searchParams }: { searchParams: Promise<
   const q = await searchParams;
   const today = todayLocal();
   const d = typeof q.d === "string" && DATE.test(q.d) ? q.d : today;
-  const planned = strengthFor(d);
+  const sov = await db.strengthOverridesBetween(d, d).catch(() => ({}));
+  const planned = strengthOn(d, sov);
   const alt = planned ? trxAlternative(planned) : null;
   const s = typeof q.s === "string" && sessionById(q.s) ? q.s : alt?.session;
   const r = Number(q.r);

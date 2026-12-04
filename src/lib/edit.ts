@@ -1,4 +1,4 @@
-/** Manual workout edits (move / easier / shorter / rest / add). Pure: returns the new workouts, the caller saves them. */
+/** Manual workout edits (move / easier / shorter / rest / easy run of N km). Pure: returns the new workouts, the caller saves them. */
 import { weekStart } from "./dates";
 import { checkEdit, easyVersion, rest, scaleWorkout, type EditCheck } from "./rebalance";
 import type { Text, Workout } from "./types";
@@ -34,7 +34,8 @@ export function availableOps(w: Workout): EditOp["kind"][] {
   const ops: EditOp["kind"][] = [];
   if (w.type !== "easy") ops.push("easy");
   if (w.km >= 6) ops.push("short");
-  ops.push("rest", "move");
+  // "add" on a run day = an easy run of a chosen distance instead (e.g. 10 km easy after a skipped day).
+  ops.push("rest", "add", "move");
   return ops;
 }
 
@@ -65,8 +66,9 @@ export function applyEdit(week: Workout[], date: string, op: EditOp, today: stri
       break;
     }
     case "add": {
+      if (w.type === "easy" && w.km === op.km) return bad("It's already that run.", "זו כבר הריצה הזו.");
       const e = easyVersion({ ...w, km: op.km }, 1, BY_YOU);
-      put(e, "edit:add");
+      put(e, w.type === "rest" ? "edit:add" : "edit:easy-km");
       break;
     }
     case "move": {

@@ -4,7 +4,7 @@ import * as db from "./db";
 import { addDays, todayLocal } from "./dates";
 import { Garmin, type GarminTokens } from "./garmin/client";
 import { mapActivity, mapLaps, mapWellness, toGarminStrength, toGarminWorkout } from "./garmin/mappers";
-import { strengthFor } from "./extras";
+import { strengthOn } from "./extras";
 import { isRaceDay, planFor } from "./plan";
 import { mapStrava, Strava, type StravaActivity, type StravaTokens } from "./strava/client";
 import type { Activity } from "./types";
@@ -137,10 +137,10 @@ export async function pushWorkouts(g: Garmin, days = 7) {
     out.push({ date, action: prev ? "updated" : "created" });
   }
   // Strength sessions go to the calendar too (mobility stays in the app).
-  const extraPushed = await db.extraPushesBetween(today, end);
+  const [extraPushed, sov] = await Promise.all([db.extraPushesBetween(today, end), db.strengthOverridesBetween(today, end)]);
   for (let i = 0; i < days; i++) {
     const date = addDays(today, i);
-    const x = strengthFor(date);
+    const x = strengthOn(date, sov);
     const prev = extraPushed[`${date}:strength`];
     if (!x) {
       if (prev) {

@@ -120,14 +120,49 @@ const TLV_TAPER_WEEKS = new Set(["2027-02-08", "2027-02-15"]);
 const PLYO_FROM = "2027-01-04";
 
 /** No strength in the last 10 days before either race. */
-function nearRace(date: string): boolean {
+export function nearRace(date: string): boolean {
   return RACES.some((r) => {
     const d = diffDays(r.date, date);
     return d >= 0 && d < 10;
   });
 }
 
+/**
+ * Approved one-off changes to the strength schedule (date -> session id, null = none).
+ * 4 Dec 2026 (athlete): Thursday's session was skipped, done Friday instead.
+ */
+const PLAN_STRENGTH_MOVES: Record<string, string | null> = { "2026-12-03": null, "2026-12-04": "A" };
+
+/** Strength sessions the athlete can put on a day (by id). */
+export const STRENGTH_IDS = ["A", "A1", "C", "B", "B+P"] as const;
+export function strengthSession(date: string, id: string): Extra | null {
+  switch (id) {
+    case "A": return sA(date, 2);
+    case "A1": return sA(date, 1);
+    case "C": return sC(date);
+    case "B": return sB(date, false);
+    case "B+P": return sB(date, true);
+    default: return null;
+  }
+}
+
+/** Day -> session id (null = removed), set by the athlete in the app (strength_overrides table). */
+export type StrengthOverrides = Record<string, string | null>;
+
+/** The strength session on a day: the athlete's own change wins over the schedule. */
+export function strengthOn(date: string, sov: StrengthOverrides): Extra | null {
+  if (date in sov) {
+    const id = sov[date];
+    return id ? strengthSession(date, id) : null;
+  }
+  return strengthFor(date);
+}
+
 export function strengthFor(date: string): Extra | null {
+  if (date in PLAN_STRENGTH_MOVES) {
+    const id = PLAN_STRENGTH_MOVES[date];
+    return id ? strengthSession(date, id) : null;
+  }
   const wd = weekday(date); // 2 = Tue, 4 = Thu
   if (wd !== 2 && wd !== 4) return null;
   if (nearRace(date)) return null;
@@ -162,16 +197,16 @@ export function mobilityFor(date: string, run: Workout): Extra | null {
   return mobility(date, raceWeek);
 }
 
-export function extrasFor(date: string, overrides: Record<string, Workout>): Extra[] {
+export function extrasFor(date: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}): Extra[] {
   const run = planFor(date, overrides);
-  return [strengthFor(date), mobilityFor(date, run)].filter((x): x is Extra => !!x);
+  return [strengthOn(date, sov), mobilityFor(date, run)].filter((x): x is Extra => !!x);
 }
 
-export function extrasWeek(monday: string, overrides: Record<string, Workout>): Record<string, Extra[]> {
+export function extrasWeek(monday: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}): Record<string, Extra[]> {
   const out: Record<string, Extra[]> = {};
   for (let i = 0; i < 7; i++) {
     const d = addDays(monday, i);
-    out[d] = extrasFor(d, overrides);
+    out[d] = extrasFor(d, overrides, sov);
   }
   return out;
 }

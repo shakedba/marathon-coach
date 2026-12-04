@@ -21,11 +21,11 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const today = todayLocal();
   const { w } = await searchParams;
   const ws = weekStart(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today);
-  const [{ days, plan, overrides }, proposals, extraStatus, lastSync] = await Promise.all([
+  const [{ days, plan, overrides, strength }, proposals, extraStatus, lastSync] = await Promise.all([
     loadWeek(ws, today), db.pendingProposals(), db.extraStatusesBetween(ws, addDays(ws, 6)),
     db.kvGet<{ at: string; errors: string[] }>("last_sync"),
   ]);
-  const extras = extrasWeek(ws, overrides);
+  const extras = extrasWeek(ws, overrides, strength);
   const actual = Math.round(days.reduce((s, d) => s + d.actualKm, 0) * 10) / 10;
 
   return (
