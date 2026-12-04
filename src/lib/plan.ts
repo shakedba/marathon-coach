@@ -262,12 +262,13 @@ const tLong = (km: number, notes?: Text): W => ({
 
 const tlvWeeks: Workout[][] = [
   // Week of 30 Nov (recovery ~41 km) - approved 30 Nov 2026. Mon 10 km + TRX already done.
+  // 4 Dec 2026 (athlete): Thu skipped; Fri becomes 10 km easy (was 5 km + strides) with Thursday's strength (extras.ts).
   week("2026-11-30", [
     tEasy(10),
     tEasy(8),
     R(),
     tEasy(8),
-    easyStrides(5, 6),
+    tEasy(10),
     tEasy(10),
     R(),
   ]),

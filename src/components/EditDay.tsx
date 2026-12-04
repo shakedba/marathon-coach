@@ -54,7 +54,7 @@ export function EditDay({ week, date, today, lang, op }: {
 
   const targets = ops.includes("move") ? moveTargets(week, date, today) : [];
   return (
-    <details className="card">
+    <details className="card" name="day-edit">
       <summary><b>✏️ {he ? "שינוי אימון" : "Change workout"}</b></summary>
       <div className="row" style={{ marginTop: 10 }}>
         {ops.includes("easy") && <Link className="btn" href={href({ kind: "easy" })} scroll={false}>{he ? "להפוך לקלה" : "Make it easy"}</Link>}
@@ -63,8 +63,8 @@ export function EditDay({ week, date, today, lang, op }: {
       </div>
       {ops.includes("add") && (
         <div className="row" style={{ marginTop: 10 }}>
-          <span className="muted">{he ? "להוסיף ריצה קלה:" : "Add an easy run:"}</span>
-          {[5, 6, 8, 10].map((km) => <Link key={km} className="btn" href={href({ kind: "add", km })} scroll={false}>{km} {t("km")}</Link>)}
+          <span className="muted">{w.type === "rest" ? (he ? "להוסיף ריצה קלה:" : "Add an easy run:") : (he ? "במקום: ריצה קלה של" : "Instead: an easy run of")}</span>
+          {[5, 6, 8, 10, 12].filter((km) => w.type !== "easy" || km !== w.km).map((km) => <Link key={km} className="btn" href={href({ kind: "add", km })} scroll={false}>{km} {t("km")}</Link>)}
         </div>
       )}
       {targets.length > 0 && (

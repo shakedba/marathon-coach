@@ -16,8 +16,9 @@ describe("strength schedule (approved 1 Nov 2026)", () => {
   it("race week and first recovery week: none", () => {
     expect(ids("2026-11-16", 14)).toEqual([]);
   });
-  it("recovery from 2nd week after Haifa: A Tue + Thu", () => {
-    expect(ids("2026-11-30", 7)).toEqual([["2026-12-01", "A"], ["2026-12-03", "A"]]);
+  it("recovery from 2nd week after Haifa: A Tue + Thu (4 Dec 2026: Thu's session moved to Fri)", () => {
+    expect(ids("2026-11-30", 7)).toEqual([["2026-12-01", "A"], ["2026-12-04", "A"]]);
+    expect(ids("2026-11-23", 7)).toEqual([]);
   });
   it("Tel Aviv build: Tue B + Thu C; plyo from January", () => {
     expect(ids("2026-12-07", 7)).toEqual([["2026-12-08", "B"], ["2026-12-10", "C"]]);

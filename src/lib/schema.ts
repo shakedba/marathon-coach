@@ -117,4 +117,11 @@ ALTER TABLE wellness ADD COLUMN IF NOT EXISTS acute_load double precision;
 ALTER TABLE wellness ADD COLUMN IF NOT EXISTS chronic_load double precision;
 ALTER TABLE wellness ADD COLUMN IF NOT EXISTS load_ratio double precision;
 ALTER TABLE wellness ADD COLUMN IF NOT EXISTS training_status text;
+
+-- Strength sessions added, removed or moved by the athlete in the app (session null = none that day)
+CREATE TABLE IF NOT EXISTS strength_overrides (
+  date date PRIMARY KEY,
+  session text,                        -- A | A1 | C | B | B+P
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 `;

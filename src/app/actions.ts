@@ -9,6 +9,7 @@ import type { SkipReason } from "@/lib/types";
 import { garminClient, persistGarmin, pushWorkouts, syncAll } from "@/lib/sync";
 import { todayLocal, addDays } from "@/lib/dates";
 import { applyEdit, parseOp } from "@/lib/edit";
+import { applyStrengthEdit, parseStrengthOp } from "@/lib/strength-edit";
 import { isIsoDate } from "@/lib/dayview";
 import { getLang } from "@/lib/lang";
 
@@ -115,6 +116,23 @@ export async function editWorkout(form: FormData): Promise<{ ok: boolean; messag
   const r = applyEdit(week, date, op, todayLocal());
   if (r.block) return { ok: false, message: r.block[lang] };
   for (const x of r.writes) await db.setOverride(x.w, x.reason);
+  const pushed = await repushGarmin();
+  revalidatePath("/", "layout");
+  return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync." };
+}
+
+/** Add, remove or bring a missed strength session to a day; re-sends the calendar to the watch. */
+export async function editStrength(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  const lang = await getLang();
+  const date = String(form.get("date") ?? "");
+  const op = parseStrengthOp(String(form.get("op") ?? ""));
+  if (!isIsoDate(date) || !op) return { ok: false };
+  const ws = weekStart(date);
+  const we = addDays(ws, 6);
+  const [overrides, sov, status] = await Promise.all([db.overridesBetween(ws, we), db.strengthOverridesBetween(ws, we), db.extraStatusesBetween(ws, we)]);
+  const r = applyStrengthEdit(date, op, todayLocal(), { week: planWeek(ws, overrides), sov, status });
+  if (r.block) return { ok: false, message: r.block[lang] };
+  for (const x of r.writes) await db.setStrengthOverride(x.date, x.id);
   const pushed = await repushGarmin();
   revalidatePath("/", "layout");
   return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync." };

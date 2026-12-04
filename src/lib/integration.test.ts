@@ -166,6 +166,15 @@ d("integration (postgres)", () => {
     expect(Object.keys(pushed).sort()).toEqual(["2026-11-05:strength", "2026-11-10:strength"]);
   });
 
+  it("strength overrides: add, remove and read back (null = no session that day)", async () => {
+    await db.setStrengthOverride("2026-11-06", "C");
+    await db.setStrengthOverride("2026-11-05", null);
+    expect(await db.strengthOverridesBetween("2026-11-02", "2026-11-08")).toEqual({ "2026-11-05": null, "2026-11-06": "C" });
+    await db.setStrengthOverride("2026-11-06", "A");
+    await db.deleteStrengthOverride("2026-11-05");
+    expect(await db.strengthOverridesBetween("2026-11-02", "2026-11-08")).toEqual({ "2026-11-06": "A" });
+  });
+
   it("delete all data wipes everything", async () => {
     await db.deleteAllData();
     expect(await db.activityCount()).toEqual([]);

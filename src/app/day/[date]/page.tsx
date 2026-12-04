@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DayActions } from "@/components/DayActions";
 import { EditDay, RevertDay } from "@/components/EditDay";
+import { EditStrength } from "@/components/EditStrength";
+import { parseStrengthOp } from "@/lib/strength-edit";
 import { parseOp } from "@/lib/edit";
 import { AnalysisCard } from "@/components/AnalysisCard";
 import { analyzeRun, lapTargets, mainRun, RPE_SINCE } from "@/lib/analysis";
@@ -11,7 +13,7 @@ import { SwipeNav } from "@/components/SwipeNav";
 import { WorkoutCard } from "@/components/WorkoutCard";
 import * as db from "@/lib/db";
 import { dbConfigured, loadWeek } from "@/lib/data";
-import { addDays, fmtDuration, fmtPace, todayLocal, weekday } from "@/lib/dates";
+import { addDays, fmtDuration, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { isIsoDate } from "@/lib/dayview";
 import { extrasFor, strengthCaution } from "@/lib/extras";
 import { DOW, pick, tr } from "@/lib/i18n";
@@ -22,25 +24,27 @@ export const dynamic = "force-dynamic";
 
 const fmtDate = (d: string) => d.split("-").reverse().join("/");
 
-export default async function DayPage({ params, searchParams }: { params: Promise<{ date: string }>; searchParams: Promise<{ edit?: string }> }) {
+export default async function DayPage({ params, searchParams }: { params: Promise<{ date: string }>; searchParams: Promise<{ edit?: string; sedit?: string }> }) {
   const { date } = await params;
-  const op = parseOp((await searchParams).edit);
+  const sp = await searchParams;
+  const op = parseOp(sp.edit);
+  const sop = parseStrengthOp(sp.sedit);
   if (!isIsoDate(date)) notFound();
   const lang = await getLang();
   const t = tr(lang);
   const he = lang === "he";
   if (!dbConfigured()) return <Setup />;
   const today = todayLocal();
-  const [{ days, overrides, plan: week }, wellness, extraStatus, skips, history] = await Promise.all([
+  const [{ days, overrides, strength, plan: week }, wellness, extraStatus, skips, history] = await Promise.all([
     loadWeek(date, today),
     db.wellnessBetween(date, date),
-    db.extraStatusesBetween(date, date),
+    db.extraStatusesBetween(weekStart(date), addDays(weekStart(date), 6)),
     db.recentSkips(addDays(date, -3), date),
     db.activitiesBetween(addDays(date, -60), addDays(date, -1)),
   ]);
   const day = days.find((d) => d.date === date)!;
   const plan = day.plan;
-  const extras = extrasFor(date, overrides);
+  const extras = extrasFor(date, overrides, strength);
   const caution = date >= today ? strengthCaution(skips, date) : null;
   const w = wellness[0];
   const prev = `/day/${addDays(date, -1)}`;
@@ -70,7 +74,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
 
       <WorkoutCard w={plan} lang={lang} />
       {overridden && date >= today && !op && <RevertDay date={date} lang={lang} />}
-      {canEdit && <EditDay week={week} date={date} today={today} lang={lang} op={op} />}
+      {canEdit && !sop && <EditDay week={week} date={date} today={today} lang={lang} op={op} />}
 
       {analysis && <AnalysisCard a={analysis} lang={lang} date={date} rpeMissing={rpeDay && !day.status?.feel && day.status?.status !== "skipped" && !canAnswer} />}
 
@@ -142,6 +146,9 @@ export default async function DayPage({ params, searchParams }: { params: Promis
       {extras.map((x) => (
         <ExtraCard key={x.kind} x={x} lang={lang} status={extraStatus[`${date}:${x.kind}`]} caution={caution} />
       ))}
+      {date >= today && !op && extraStatus[`${date}:strength`] !== "done" && (
+        <EditStrength date={date} today={today} lang={lang} op={sop} state={{ week, sov: strength, status: extraStatus }} />
+      )}
 
       {w && (w.sleepScore || w.hrvAvg || w.restingHr || w.bodyBatteryHigh || w.acuteLoad) ? (
         <div className="card">

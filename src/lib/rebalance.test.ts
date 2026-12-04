@@ -160,6 +160,17 @@ describe("manual edits (checkEdit / applyEdit)", () => {
     const again = applyEdit(planWeek(W16, { ...O, ...ov }), "2026-11-06", { kind: "move", to: "2026-11-08" }, "2026-11-02");
     expect(again.warnings.some((w) => w.en.includes("already moved"))).toBe(true);
   });
+  it("a run day can become an easy run of a chosen distance (warns when it drops a key session)", () => {
+    const r = applyEdit(planWeek(W16, O), "2026-11-07", { kind: "add", km: 8 }, "2026-11-02");
+    expect(r.block).toBeNull();
+    expect(r.writes).toEqual([expect.objectContaining({ reason: "edit:easy-km", w: expect.objectContaining({ type: "easy", km: 8, date: "2026-11-07" }) })]);
+    expect(r.warnings.some((w) => w.en.includes("key session"))).toBe(true);
+    // 4 Dec 2026: Friday 10 km easy after a skipped Thursday is offered and passes without a block.
+    const fri = applyEdit(planWeek("2026-11-30", {}), "2026-12-05", { kind: "add", km: 12 }, "2026-12-04");
+    expect(fri.block).toBeNull();
+    expect(fri.writes[0].w).toMatchObject({ type: "easy", km: 12 });
+    expect(applyEdit(planWeek("2026-11-30", {}), "2026-12-04", { kind: "add", km: 10 }, "2026-12-04").block?.en).toMatch(/already/);
+  });
   it("parses only valid ops", () => {
     expect(parseOp("add-8")).toEqual({ kind: "add", km: 8 });
     expect(parseOp("add-20")).toBeNull();

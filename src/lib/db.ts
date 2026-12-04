@@ -191,6 +191,16 @@ export async function setExtraStatus(date: string, kind: string, status: "done" 
   if (status === null) await q("DELETE FROM extra_status WHERE date=$1 AND kind=$2", [date, kind]);
   else await q("INSERT INTO extra_status(date,kind,status) VALUES($1,$2,$3) ON CONFLICT(date,kind) DO UPDATE SET status=EXCLUDED.status, updated_at=now()", [date, kind, status]);
 }
+export async function strengthOverridesBetween(from: string, to: string): Promise<Record<string, string | null>> {
+  const r = await q("SELECT date, session FROM strength_overrides WHERE date BETWEEN $1 AND $2", [from, to]);
+  return Object.fromEntries(r.map((x) => [d(x.date), (x.session as string | null) ?? null]));
+}
+export async function setStrengthOverride(date: string, session: string | null) {
+  await q("INSERT INTO strength_overrides(date,session) VALUES($1,$2) ON CONFLICT(date) DO UPDATE SET session=EXCLUDED.session, created_at=now()", [date, session]);
+}
+export async function deleteStrengthOverride(date: string) {
+  await q("DELETE FROM strength_overrides WHERE date=$1", [date]);
+}
 export async function recentSkips(from: string, to: string): Promise<{ date: string; reason?: string }[]> {
   const r = await q("SELECT date, reason FROM day_status WHERE status='skipped' AND date BETWEEN $1 AND $2", [from, to]);
   return r.map((x) => ({ date: d(x.date), reason: x.reason ?? undefined }));
@@ -272,7 +282,7 @@ export async function setTrxPushed(id: number, target: "garmin" | "strava", extI
 // ---------- privacy ----------
 /** Deletes every stored record (tokens, activities, health data, plan changes). */
 export async function deleteAllData() {
-  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "trx_log", "locks", "kv"]) {
+  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "strength_overrides", "trx_log", "locks", "kv"]) {
     await q(`DELETE FROM ${t}`);
   }
 }
