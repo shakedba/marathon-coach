@@ -1,4 +1,4 @@
-import { markDone, markSkipped } from "@/app/actions";
+import { clearStatus, markDone, markSkipped } from "@/app/actions";
 import { tr } from "@/lib/i18n";
 import { ActionForm, SubmitButton } from "./ActionForm";
 import { EffortSelect } from "./EffortSelect";
@@ -22,5 +22,21 @@ export function DayActions({ date, lang, ask, ran }: { date: string; lang: Lang;
         ))}
       </ActionForm>}
     </div>
+  );
+}
+
+/** Undo a mistaken done/skipped mark: the day goes back to unanswered and can be marked again. */
+export function ClearStatus({ date, lang, skipped }: { date: string; lang: Lang; skipped: boolean }) {
+  const he = lang === "he";
+  return (
+    <ActionForm action={clearStatus} success={he ? "הסימון בוטל - אפשר לסמן מחדש" : "Mark removed - you can answer again"} error={tr(lang)("fb_failed")} className="row" style={{ marginTop: 10 }}>
+      <input type="hidden" name="date" value={date} />
+      <SubmitButton pendingLabel={tr(lang)("fb_saving")}>↩ {he ? "ביטול הסימון" : "Undo this mark"}</SubmitButton>
+      <span className="muted">
+        {skipped
+          ? he ? "הצעת שינוי שעוד ממתינה תבוטל. שינויים שכבר אישרת נשארים (אפשר להחזיר כל יום לתוכנית)." : "A pending suggested change is withdrawn. Changes you already accepted stay (each day can be reverted)."
+          : he ? "אחרי הביטול אפשר לסמן שוב: בוצע או דילגתי." : "Then mark it again: done or skipped."}
+      </span>
+    </ActionForm>
   );
 }

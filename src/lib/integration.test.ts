@@ -175,6 +175,20 @@ d("integration (postgres)", () => {
     expect(await db.strengthOverridesBetween("2026-11-02", "2026-11-08")).toEqual({ "2026-11-06": "A" });
   });
 
+  it("undoing a mark clears the day and withdraws the pending proposal of that skip only", async () => {
+    const { proposeRebalance } = await import("./rebalance");
+    const { planWeek } = await import("./plan");
+    await db.setStatus({ date: "2026-11-11", status: "skipped", reason: "time" });
+    await db.addProposal(proposeRebalance(planWeek("2026-11-09", {}), "2026-11-11", "time", "2026-11-11"));
+    await db.setStatus({ date: "2026-11-03", status: "done", feel: 4 });
+    await db.clearStatus("2026-11-03");
+    expect(await db.statusesBetween("2026-11-03", "2026-11-03")).toEqual({});
+    expect((await db.pendingProposals()).map((p) => p.proposal.trigger.date)).toContain("2026-11-11");
+    await db.clearStatus("2026-11-11");
+    expect(await db.statusesBetween("2026-11-11", "2026-11-11")).toEqual({});
+    expect((await db.pendingProposals()).map((p) => p.proposal.trigger.date)).not.toContain("2026-11-11");
+  });
+
   it("delete all data wipes everything", async () => {
     await db.deleteAllData();
     expect(await db.activityCount()).toEqual([]);
