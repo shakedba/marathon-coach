@@ -26,6 +26,15 @@ describe("Tel Aviv weeks (approved 30 Nov and 5 Dec 2026)", () => {
     expect(basePlanFor("2026-12-14").type).toBe("easy");
     expect(basePlanFor("2026-12-28").type).toBe("rest");
   });
+  it("8 Dec threshold minutes: 6 reps and the cool-down fill the planned 10 km (5 Dec 2026, approved)", async () => {
+    const { basePlanFor } = await import("./plan");
+    const w = basePlanFor("2026-12-08");
+    expect(w).toMatchObject({ type: "fast", km: 10, key: true });
+    // timed reps at ~5:00/km: 6 × (1 + 2 min) ≈ 3.6 km
+    const est = (steps: any[]): number => steps.reduce((a, s) => a + (s.kind === "repeat" ? s.times * est(s.steps) : (s.distM ?? 0) + (s.timeS ? (s.timeS / 300) * 1000 : 0)), 0);
+    expect(est(w.steps!)).toBe(10000);
+    expect(w.steps!.find((s) => s.kind === "cooldown")).toMatchObject({ distM: 3400 });
+  });
   it("first two weeks: 5 runs, rest Wed + Sun, long run Saturday, totals match the outline", async () => {
     const { TLV_PLAN, TLV_OUTLINE, basePlanFor } = await import("./plan");
     for (const monday of ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"]) {
