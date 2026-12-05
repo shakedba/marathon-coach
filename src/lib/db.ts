@@ -143,13 +143,17 @@ export async function planWeekChoices(weekStart: string): Promise<{ choices: unk
   const r = await q("SELECT choices, approved_at FROM plan_weeks WHERE week_start=$1", [weekStart]);
   return r[0] ? { choices: r[0].choices, approvedAt: new Date(r[0].approved_at).toISOString() } : null;
 }
-/** Save an approved week; day edits from today on in that week are dropped (the week was rewritten). */
+/**
+ * Save an approved week; day edits from today on in that week are dropped (the week was rewritten), and so are
+ * pending rebalance proposals for it: they were computed from the old week.
+ */
 export async function savePlanWeek(weekStart: string, choices: unknown, workouts: Workout[], today: string) {
   await q(
     "INSERT INTO plan_weeks(week_start,choices,workouts) VALUES($1,$2::text::jsonb,$3::text::jsonb) ON CONFLICT(week_start) DO UPDATE SET choices=EXCLUDED.choices, workouts=EXCLUDED.workouts, approved_at=now()",
     [weekStart, JSON.stringify(choices), JSON.stringify(workouts)],
   );
   await q("DELETE FROM overrides WHERE date BETWEEN GREATEST($1::date, $2::date) AND ($1::date + 6)", [weekStart, today]);
+  await q("UPDATE proposals SET status='rejected' WHERE status='pending' AND payload->>'weekStart' = $1", [weekStart]);
 }
 export async function setOverride(w: Workout, reason: string) {
   await q("INSERT INTO overrides(date,workout,reason) VALUES($1,$2::text::jsonb,$3) ON CONFLICT(date) DO UPDATE SET workout=EXCLUDED.workout, reason=EXCLUDED.reason, created_at=now()", [w.date, JSON.stringify(w), reason]);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildDay, choiceError, planWeek, type DayChoice } from "./plan";
+import { buildDay, choiceError, DAY_KINDS, planWeek, type DayChoice } from "./plan";
+import { isHard } from "./rebalance";
 import { checkWeek, parseChoice, suggestWeek } from "./week-plan";
 
 const W28 = "2026-12-28"; // outline: 70 km, "Long intervals, long 26 with last 6 @ MP"
@@ -68,5 +69,25 @@ describe("weeks written in the app", () => {
     expect(choiceError(parseChoice("easy", "", "")!)).not.toBeNull();
     expect(choiceError({ kind: "easy", km: 8.5 })).not.toBeNull();
     expect(buildDay("2026-12-28", { kind: "mp", km: 18, x: 14 }).steps!.reduce((a, s: any) => a + (s.distM ?? 0), 0)).toBe(18000);
+  });
+  it("every valid day is built with steps that add up to its distance (timed reps at ~5:00/km, strides on top)", () => {
+    const est = (steps: any[]): number => steps.reduce((a, st) => a + (st.kind === "repeat" ? st.times * est(st.steps) : (st.distM ?? 0) + (st.timeS ? (st.timeS / 300) * 1000 : 0)), 0);
+    let checked = 0;
+    for (const { kind } of DAY_KINDS) {
+      if (kind === "rest" || kind === "strides") continue;
+      for (let x = 2; x <= 20; x++) for (let km = 3; km <= 38; km++) {
+        const c: DayChoice = { kind, km, x };
+        if (choiceError(c)) continue;
+        const w = buildDay("2026-12-28", c);
+        expect(w.km).toBe(km);
+        if (w.steps) expect(Math.abs(est(w.steps) - km * 1000), `${kind} ${km} km x${x}`).toBeLessThanOrEqual(150);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(500);
+  });
+  it("quality days and long runs count as hard; easy, recovery and strides don't", () => {
+    const hard = DAY_KINDS.filter((k) => k.kind !== "rest").filter((k) => isHard(buildDay("2026-12-28", { kind: k.kind, km: 20 }))).map((k) => k.kind);
+    expect(hard.sort()).toEqual(["intervals", "long", "longmp", "mp", "tempo", "threshold"]);
   });
 });
