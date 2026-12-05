@@ -35,6 +35,15 @@ export async function markDone(form: FormData) {
   revalidatePath("/", "layout");
 }
 
+/** Undo a done/skipped mark so the day can be answered again (a mistaken tap). */
+export async function clearStatus(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  const date = dateParam(form);
+  if (date > todayLocal()) return { ok: false };
+  await db.clearStatus(date);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** Skip with a reason -> store status and create a rebalance proposal for approval. */
 export async function markSkipped(form: FormData) {
   const date = dateParam(form);

@@ -146,6 +146,11 @@ export async function setStatus(s: DayStatus) {
     [s.date, s.status, s.reason ?? null, s.feel ?? null, s.note ?? null],
   );
 }
+/** Undo a done/skipped mark; a pending proposal that this day's skip created is withdrawn too. */
+export async function clearStatus(date: string) {
+  await q("DELETE FROM day_status WHERE date=$1", [date]);
+  await q("UPDATE proposals SET status='rejected' WHERE status='pending' AND payload->'trigger'->>'date' = $1", [date]);
+}
 /** Set the effort rating only; keeps an existing status and note (a day with a run but no answer becomes "done"). */
 export async function setFeel(date: string, feel: number) {
   await q(

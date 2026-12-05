@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DayActions } from "@/components/DayActions";
+import { ClearStatus, DayActions } from "@/components/DayActions";
 import { EditDay, RevertDay } from "@/components/EditDay";
 import { EditStrength } from "@/components/EditStrength";
 import { parseStrengthOp } from "@/lib/strength-edit";
@@ -138,6 +138,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
           <b>{day.status.status === "done" ? `✓ ${t("done")}` : `✗ ${t("skipped")} · ${t(`reason_${day.status.reason ?? "time"}` as "reason_time")}`}</b>
           {day.status.feel ? <span className="muted"> · {rpeDay ? t("feel") : he ? "תחושה" : "Feel"}: {day.status.feel}/10</span> : null}
           {day.status.note && <p style={{ margin: "6px 0 0" }}>{day.status.note}</p>}
+          {date <= today && <ClearStatus date={date} lang={lang} skipped={day.status.status === "skipped"} />}
         </div>
       )}
       {canAnswer && <DayActions date={date} lang={lang} ask={date < today && day.activities.length === 0} ran={day.activities.length > 0} />}
