@@ -100,6 +100,7 @@ export function matchWeek(plan: Workout[], activities: Activity[], statuses: Rec
  * 4. Ill -> next 2 days easy only, week cut 25-30%. Fever -> rest until 24h symptom-free.
  * 5. Niggle -> easy only until it's gone, no hills/intervals.
  * 6. Last 3 weeks before a race: sessions are dropped, never added. Race week is locked.
+ * 7. Weather (rain / heat / wind) and "other" say nothing about the body: handled like "no time" (added 5 Dec 2026).
  */
 export function proposeRebalance(week: Workout[], missedDate: string, reason: SkipReason, today: string): Proposal {
   const weekStartDate = week[0].date;
@@ -155,7 +156,7 @@ export function proposeRebalance(week: Workout[], missedDate: string, reason: Sk
     return { ...base, changes, summary: t("Niggle: easy only until it's gone. Stop if it gets worse.", "כאב: רק קל עד שעובר. לעצור אם מחמיר.") };
   }
 
-  // time / tired
+  // time / tired / weather / other
   if (!missed.key) {
     return { ...base, changes: [], summary: t("Easy run missed: dropped, no make-up.", "ריצה קלה שהוחמצה: יורדת, בלי השלמה.") };
   }

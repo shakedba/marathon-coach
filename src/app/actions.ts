@@ -5,7 +5,7 @@ import * as db from "@/lib/db";
 import { weekStart } from "@/lib/dates";
 import { planWeek } from "@/lib/plan";
 import { proposeRebalance } from "@/lib/rebalance";
-import type { SkipReason } from "@/lib/types";
+import { parseSkip } from "@/lib/skip";
 import { garminClient, persistGarmin, pushWorkouts, syncAll } from "@/lib/sync";
 import { todayLocal, addDays } from "@/lib/dates";
 import { applyEdit, parseOp } from "@/lib/edit";
@@ -14,7 +14,6 @@ import { checkWeek, parseChoice } from "@/lib/week-plan";
 import { isIsoDate } from "@/lib/dayview";
 import { getLang } from "@/lib/lang";
 
-const REASONS: SkipReason[] = ["time", "tired", "ill", "fever", "niggle"];
 
 function dateParam(form: FormData): string {
   const v = String(form.get("date") ?? "");
@@ -46,16 +45,18 @@ export async function clearStatus(form: FormData): Promise<{ ok: boolean; messag
 }
 
 /** Skip with a reason -> store status and create a rebalance proposal for approval. */
-export async function markSkipped(form: FormData) {
+export async function markSkipped(form: FormData): Promise<{ ok: boolean; message?: string }> {
   const date = dateParam(form);
-  const reason = String(form.get("reason")) as SkipReason;
-  if (!REASONS.includes(reason)) throw new Error("bad reason");
-  await db.setStatus({ date, status: "skipped", reason });
+  const skip = parseSkip(form.get("reason"), form.get("note"));
+  if (!skip) return { ok: false, message: (await getLang()) === "he" ? "צריך לכתוב מה קרה." : "Write what happened." };
+  const { reason } = skip;
+  await db.setStatus({ date, status: "skipped", reason, note: skip.note });
   const ws = weekStart(date);
   const overrides = await db.overridesBetween(ws, addDays(ws, 6));
   const proposal = proposeRebalance(planWeek(ws, overrides), date, reason, todayLocal());
   await db.addProposal(proposal);
   revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 export async function decideProposal(form: FormData) {

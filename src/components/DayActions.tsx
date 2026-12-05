@@ -1,4 +1,5 @@
-import { clearStatus, markDone, markSkipped } from "@/app/actions";
+import { clearStatus, markDone } from "@/app/actions";
+import { SkipReasons } from "./SkipReasons";
 import { tr } from "@/lib/i18n";
 import { ActionForm, SubmitButton } from "./ActionForm";
 import { EffortSelect } from "./EffortSelect";
@@ -14,13 +15,12 @@ export function DayActions({ date, lang, ask, ran }: { date: string; lang: Lang;
         <EffortSelect lang={lang} />
         <SubmitButton primary pendingLabel={t("fb_saving")}>{t("done")}</SubmitButton>
       </ActionForm>
-      {!ran && <ActionForm action={markSkipped} success={t("fb_skipped")} error={t("fb_failed")} className="row" style={{ marginTop: 10 }}>
-        <input type="hidden" name="date" value={date} />
-        <span className="muted">{t("skipped")} – {t("why")}</span>
-        {(["time", "tired", "ill", "fever", "niggle"] as const).map((r) => (
-          <SubmitButton key={r} name="reason" value={r}>{t(`reason_${r}`)}</SubmitButton>
-        ))}
-      </ActionForm>}
+      {!ran && (
+        <div style={{ marginTop: 10 }}>
+          <span className="muted">{t("skipped")} – {t("why")}</span>
+          <SkipReasons date={date} lang={lang} />
+        </div>
+      )}
     </div>
   );
 }
