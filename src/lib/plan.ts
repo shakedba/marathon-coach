@@ -227,8 +227,10 @@ function easyStrides(km: number, n = 6): W {
   };
 }
 /** Easy run with n × 1 min at threshold effort, 2 min easy between (first touch of speed after a marathon). */
-function thresholdMinutes(km: number, n: number): W {
-  const workKm = Math.round((n * 3 * 300) / 100) / 10; // ~n × 3 min at ~5:00 average
+// repKm: distance of one rep + jog. The approved 8 Dec session keeps its original 0.9 km; weeks written in the
+// app use 0.6 km (1 min fast + 2 min jog ≈ 3 min at ~5:00/km), so the cool-down fills the day to `km`.
+function thresholdMinutes(km: number, n: number, repKm = 0.9): W {
+  const workKm = Math.round(n * repKm * 10) / 10;
   const wu = 3;
   const cd = Math.max(1, Math.round((km - wu - workKm) * 10) / 10);
   return {
@@ -358,6 +360,102 @@ const tlvWeeks: Workout[][] = [
 ];
 
 export const TLV_PLAN: Workout[] = tlvWeeks.flat();
+
+/** Marathon-pace run: 3 km easy, `mpKm` at MP (5:05-5:12), easy to `km`. */
+function tMp(km: number, mpKm: number): W {
+  const cd = km - 3 - mpKm;
+  return {
+    type: "mp", km, pace: Z.mp.pace, hrCap: Z.mp.hr[1], key: true,
+    title: t(`${km} km with ${mpKm} km @ marathon pace`, `${km} ק"מ עם ${mpKm} ק"מ בקצב מרתון`),
+    notes: t(`3 km easy, ${mpKm} km at 5:05-5:12 (effort 6), ${cd} km easy. Goal pace, not faster.`, `3 ק"מ קל, ${mpKm} ק"מ בקצב 5:05-5:12 (מאמץ 6), ${cd} ק"מ קל. קצב היעד, לא מהר יותר.`),
+    steps: [
+      { kind: "warmup", distM: 3000, pace: Z.easy.pace },
+      { kind: "active", distM: mpKm * 1000, pace: Z.mp.pace },
+      { kind: "cooldown", distM: cd * 1000, pace: Z.easy.pace },
+    ],
+  };
+}
+/** Long run with the last `mpKm` at marathon pace. */
+function tLongMp(km: number, mpKm: number): W {
+  const easyKm = km - mpKm;
+  return {
+    type: "long", km, pace: Z.easy.pace, hrCap: Z.mp.hr[1], key: true,
+    title: t(`${km} km long, last ${mpKm} @ MP`, `${km} ק"מ ארוכה, ${mpKm} אחרונים בקצב מרתון`),
+    notes: t(`${easyKm} km easy (5:40-6:05), then ${mpKm} km at 5:05-5:12. Gels every 30-35 min.`, `${easyKm} ק"מ קל (5:40-6:05), ואז ${mpKm} ק"מ בקצב 5:05-5:12. ג'ל כל 30-35 דק'.`),
+    steps: [
+      { kind: "active", distM: easyKm * 1000, pace: Z.easy.pace, hrMax: Z.easy.hrMax },
+      { kind: "active", distM: mpKm * 1000, pace: Z.mp.pace },
+    ],
+  };
+}
+
+// ---------- weeks written in the app (plan_weeks table) ----------
+/** One day of a week written in the app: a workout kind, its distance and one parameter (reps / km at pace). */
+export type DayKind = "rest" | "easy" | "recovery" | "strides" | "long" | "longmp" | "intervals" | "threshold" | "tempo" | "mp";
+export interface DayChoice { kind: DayKind; km: number; x?: number }
+export const DAY_KINDS: { kind: DayKind; label: Text; x?: Text }[] = [
+  { kind: "rest", label: t("Rest", "מנוחה") },
+  { kind: "easy", label: t("Easy", "קל") },
+  { kind: "recovery", label: t("Recovery", "התאוששות") },
+  { kind: "strides", label: t("Easy + strides", "קל + האצות"), x: t("strides", "האצות") },
+  { kind: "long", label: t("Long", "ארוכה") },
+  { kind: "longmp", label: t("Long, MP finish", "ארוכה עם סיום בקצב מרתון"), x: t("km @ MP", 'ק"מ בקצב מרתון') },
+  { kind: "intervals", label: t("Intervals 800 m", "אינטרוולים 800 מ'"), x: t("reps", "חזרות") },
+  { kind: "threshold", label: t("1 min @ threshold", "דקה בקצב סף"), x: t("reps", "חזרות") },
+  { kind: "tempo", label: t("Tempo", "טמפו"), x: t("km tempo", 'ק"מ טמפו') },
+  { kind: "mp", label: t("Marathon pace", "קצב מרתון"), x: t("km @ MP", 'ק"מ בקצב מרתון') },
+];
+const X_DEFAULT: Partial<Record<DayKind, number>> = { strides: 6, longmp: 6, intervals: 6, threshold: 6, tempo: 5, mp: 8 };
+
+/** Why a day choice is invalid, or null. */
+export function choiceError(c: DayChoice): Text | null {
+  if (c.kind === "rest") return null;
+  const x = c.x ?? X_DEFAULT[c.kind] ?? 0;
+  if (!Number.isInteger(c.km) || c.km < 3 || c.km > 38) return t("Distance must be 3-38 km.", 'מרחק בין 3 ל-38 ק"מ.');
+  const need = (min: number, en: string, he: string) => (c.km < min ? t(en, he) : null);
+  switch (c.kind) {
+    case "strides": case "threshold":
+      if (x < 3 || x > 10) return t("3-10 reps.", "בין 3 ל-10 חזרות.");
+      return c.kind === "threshold" ? need(3 + Math.ceil(x * 0.6) + 1, "Too short for those reps.", "קצר מדי לכמות החזרות.") : null;
+    case "intervals":
+      if (x < 3 || x > 10) return t("3-10 reps.", "בין 3 ל-10 חזרות.");
+      return need(Math.ceil(3 + x * 1.2 + 1), "Too short for those reps (3 km warm-up + 1.2 km a rep + cool-down).", 'קצר מדי לכמות החזרות (3 ק"מ חימום + 1.2 ק"מ לחזרה + שחרור).');
+    case "tempo": case "mp":
+      if (x < 2 || x > 20) return t("2-20 km at pace.", 'בין 2 ל-20 ק"מ בקצב.');
+      return need(x + 4, "Leave 3 km warm-up and 1 km cool-down.", 'צריך 3 ק"מ חימום ו-1 ק"מ שחרור.');
+    case "longmp":
+      if (x < 2 || x > 14) return t("2-14 km at MP.", 'בין 2 ל-14 ק"מ בקצב מרתון.');
+      return need(x + 6, "At least 6 km easy before the MP part.", 'לפחות 6 ק"מ קל לפני הקטע בקצב מרתון.');
+    default:
+      return null;
+  }
+}
+
+/** The workout for a day of a week written in the app. Assumes choiceError(c) === null. */
+export function buildDay(date: string, c: DayChoice): Workout {
+  const x = c.x ?? X_DEFAULT[c.kind] ?? 0;
+  const w: W = (() => {
+    switch (c.kind) {
+      case "rest": return R();
+      case "easy": return tEasy(c.km);
+      case "recovery": return tRecovery(c.km);
+      case "strides": return easyStrides(c.km, x);
+      case "long": return tLong(c.km);
+      case "longmp": return tLongMp(c.km, x);
+      case "intervals": return tIntervals800(c.km, x);
+      case "threshold": return thresholdMinutes(c.km, x, 0.6);
+      case "tempo": return tTempo(c.km, x);
+      case "mp": return tMp(c.km, x);
+    }
+  })();
+  return { ...w, date };
+}
+
+/** Weeks written in code (approved via PR) can't be rewritten in the app; their days are edited one by one. */
+export function weekInCode(monday: string): boolean {
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i)).some((d) => byDate.has(d));
+}
+export const outlineFor = (monday: string) => TLV_OUTLINE.find((w) => w.weekStart === monday) ?? null;
 
 /** Tel Aviv 2027 outline (day-level plan is written after Haifa). */
 export const TLV_OUTLINE: { weekStart: string; phase: Text; km: number; key: Text }[] = [

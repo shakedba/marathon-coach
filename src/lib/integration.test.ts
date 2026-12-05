@@ -189,9 +189,36 @@ d("integration (postgres)", () => {
     expect((await db.pendingProposals()).map((p) => p.proposal.trigger.date)).not.toContain("2026-11-11");
   });
 
+  it("a week written in the app becomes the plan; day edits sit on top; rewriting drops day edits from today on", async () => {
+    const { buildDay } = await import("./plan");
+    const { addDays } = await import("./dates");
+    const ws = "2027-01-04";
+    const week = Array.from({ length: 7 }, (_, i) => buildDay(addDays(ws, i), i === 5 ? { kind: "long", km: 26 } : { kind: "easy", km: 8 }));
+    await db.savePlanWeek(ws, [{ kind: "easy", km: 8 }], week, "2026-11-04");
+    const ov = await db.overridesBetween("2027-01-08", "2027-01-12");
+    expect(Object.keys(ov).sort()).toEqual(["2027-01-08", "2027-01-09", "2027-01-10"]);
+    expect(ov["2027-01-09"]).toMatchObject({ type: "long", km: 26 });
+    await db.setOverride({ ...week[1], km: 5 }, "edit:easy-km");
+    expect((await db.overridesBetween(ws, "2027-01-10"))["2027-01-05"].km).toBe(5);
+    expect([...(await db.editedDatesBetween(ws, "2027-01-10"))]).toEqual(["2027-01-05"]);
+    expect((await db.planWeekChoices(ws))?.choices).toEqual([{ kind: "easy", km: 8 }]);
+    const { proposeRebalance } = await import("./rebalance");
+    const { planWeek } = await import("./plan");
+    await db.addProposal(proposeRebalance(planWeek(ws, await db.overridesBetween(ws, "2027-01-10")), "2027-01-05", "time", "2027-01-05"));
+    await db.addProposal(proposeRebalance(planWeek("2026-11-09", {}), "2026-11-11", "time", "2026-11-11"));
+    await db.savePlanWeek(ws, [], week, "2026-11-04");
+    const pending = (await db.pendingProposals()).map((p) => p.proposal.weekStart);
+    expect(pending).not.toContain(ws);
+    expect(pending).toContain("2026-11-09");
+    expect((await db.overridesBetween(ws, "2027-01-10"))["2027-01-05"].km).toBe(8);
+    expect((await db.editedDatesBetween(ws, "2027-01-10")).size).toBe(0);
+    expect(await db.planWeekChoices("2027-01-11")).toBeNull();
+  });
+
   it("delete all data wipes everything", async () => {
     await db.deleteAllData();
     expect(await db.activityCount()).toEqual([]);
     expect(await db.kvGet("t")).toBeNull();
+    expect(await db.planWeekChoices("2027-01-04")).toBeNull();
   });
 });

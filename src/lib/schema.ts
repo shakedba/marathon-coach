@@ -118,6 +118,14 @@ ALTER TABLE wellness ADD COLUMN IF NOT EXISTS chronic_load double precision;
 ALTER TABLE wellness ADD COLUMN IF NOT EXISTS load_ratio double precision;
 ALTER TABLE wellness ADD COLUMN IF NOT EXISTS training_status text;
 
+-- Weeks written and approved in the app (weeks not in plan.ts). choices = the form, workouts = the 7 built days.
+CREATE TABLE IF NOT EXISTS plan_weeks (
+  week_start date PRIMARY KEY,
+  choices jsonb NOT NULL,
+  workouts jsonb NOT NULL,
+  approved_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Strength sessions added, removed or moved by the athlete in the app (session null = none that day)
 CREATE TABLE IF NOT EXISTS strength_overrides (
   date date PRIMARY KEY,

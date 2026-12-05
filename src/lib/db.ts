@@ -122,9 +122,38 @@ export async function wellnessBetween(from: string, to: string): Promise<Wellnes
 }
 
 // ---------- plan state ----------
+/**
+ * The plan layer on top of plan.ts, date -> workout: weeks approved in the app (plan_weeks), then the
+ * athlete's day edits (overrides) on top. Every screen and the Garmin push read the plan through this.
+ */
 export async function overridesBetween(from: string, to: string): Promise<Record<string, Workout>> {
-  const r = await q("SELECT date, workout FROM overrides WHERE date BETWEEN $1 AND $2", [from, to]);
-  return Object.fromEntries(r.map((x) => [d(x.date), x.workout as Workout]));
+  const [weeks, r] = await Promise.all([
+    q("SELECT workouts FROM plan_weeks WHERE week_start BETWEEN ($1::date - 6) AND $2", [from, to]),
+    q("SELECT date, workout FROM overrides WHERE date BETWEEN $1 AND $2", [from, to]),
+  ]);
+  const base = weeks.flatMap((x) => x.workouts as Workout[]).filter((w) => w.date >= from && w.date <= to);
+  return { ...Object.fromEntries(base.map((w) => [w.date, w])), ...Object.fromEntries(r.map((x) => [d(x.date), x.workout as Workout])) };
+}
+/** Days the athlete edited one by one (not weeks written in the app): these get "revert to plan". */
+export async function editedDatesBetween(from: string, to: string): Promise<Set<string>> {
+  const r = await q("SELECT date FROM overrides WHERE date BETWEEN $1 AND $2", [from, to]);
+  return new Set(r.map((x) => d(x.date)));
+}
+export async function planWeekChoices(weekStart: string): Promise<{ choices: unknown; approvedAt: string } | null> {
+  const r = await q("SELECT choices, approved_at FROM plan_weeks WHERE week_start=$1", [weekStart]);
+  return r[0] ? { choices: r[0].choices, approvedAt: new Date(r[0].approved_at).toISOString() } : null;
+}
+/**
+ * Save an approved week; day edits from today on in that week are dropped (the week was rewritten), and so are
+ * pending rebalance proposals for it: they were computed from the old week.
+ */
+export async function savePlanWeek(weekStart: string, choices: unknown, workouts: Workout[], today: string) {
+  await q(
+    "INSERT INTO plan_weeks(week_start,choices,workouts) VALUES($1,$2::text::jsonb,$3::text::jsonb) ON CONFLICT(week_start) DO UPDATE SET choices=EXCLUDED.choices, workouts=EXCLUDED.workouts, approved_at=now()",
+    [weekStart, JSON.stringify(choices), JSON.stringify(workouts)],
+  );
+  await q("DELETE FROM overrides WHERE date BETWEEN GREATEST($1::date, $2::date) AND ($1::date + 6)", [weekStart, today]);
+  await q("UPDATE proposals SET status='rejected' WHERE status='pending' AND payload->>'weekStart' = $1", [weekStart]);
 }
 export async function setOverride(w: Workout, reason: string) {
   await q("INSERT INTO overrides(date,workout,reason) VALUES($1,$2::text::jsonb,$3) ON CONFLICT(date) DO UPDATE SET workout=EXCLUDED.workout, reason=EXCLUDED.reason, created_at=now()", [w.date, JSON.stringify(w), reason]);
@@ -287,7 +316,7 @@ export async function setTrxPushed(id: number, target: "garmin" | "strava", extI
 // ---------- privacy ----------
 /** Deletes every stored record (tokens, activities, health data, plan changes). */
 export async function deleteAllData() {
-  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "strength_overrides", "trx_log", "locks", "kv"]) {
+  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "strength_overrides", "plan_weeks", "trx_log", "locks", "kv"]) {
     await q(`DELETE FROM ${t}`);
   }
 }

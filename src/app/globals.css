@@ -277,3 +277,8 @@ body:has(.trx-play.night) { background: #000; }
 .trx-push-row input[type="checkbox"] { width: 22px; height: 22px; }
 .trx-push input[type="datetime-local"] { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 .trx-hist li > .spread + .spread { font-size: .9rem; }
+fieldset.week-day { margin: 10px 0; min-inline-size: 0; }
+fieldset.week-day legend { font-weight: 600; padding-inline: 4px; }
+.week-day-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; align-items: end; }
+.week-day-fields label { margin-top: 0; }
+@media (max-width: 420px) { .week-day-fields { grid-template-columns: 1fr 1fr; } .week-day-fields > :first-child { grid-column: 1 / -1; } }
