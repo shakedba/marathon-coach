@@ -35,12 +35,13 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const he = lang === "he";
   if (!dbConfigured()) return <Setup />;
   const today = todayLocal();
-  const [{ days, overrides, strength, plan: week }, wellness, extraStatus, skips, history] = await Promise.all([
+  const [{ days, overrides, strength, plan: week }, wellness, extraStatus, skips, history, edited] = await Promise.all([
     loadWeek(date, today),
     db.wellnessBetween(date, date),
     db.extraStatusesBetween(weekStart(date), addDays(weekStart(date), 6)),
     db.recentSkips(addDays(date, -3), date),
     db.activitiesBetween(addDays(date, -60), addDays(date, -1)),
+    db.editedDatesBetween(date, date),
   ]);
   const day = days.find((d) => d.date === date)!;
   const plan = day.plan;
@@ -53,7 +54,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const rpeDay = date >= RPE_SINCE;
   const analysis = run ? analyzeRun(plan, run, rpeDay ? day.status?.feel ?? null : undefined, history.flatMap((x) => x.laps ?? [])) : null;
   const canEdit = date >= today && plan.type !== "race" && day.activities.length === 0;
-  const overridden = !!overrides[date];
+  const overridden = edited.has(date);
   const canAnswer = plan.type !== "rest" && !day.status && date <= today;
 
   return (

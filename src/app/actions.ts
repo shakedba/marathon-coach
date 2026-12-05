@@ -10,6 +10,7 @@ import { garminClient, persistGarmin, pushWorkouts, syncAll } from "@/lib/sync";
 import { todayLocal, addDays } from "@/lib/dates";
 import { applyEdit, parseOp } from "@/lib/edit";
 import { applyStrengthEdit, parseStrengthOp } from "@/lib/strength-edit";
+import { checkWeek, parseChoice } from "@/lib/week-plan";
 import { isIsoDate } from "@/lib/dayview";
 import { getLang } from "@/lib/lang";
 
@@ -145,6 +146,23 @@ export async function editStrength(form: FormData): Promise<{ ok: boolean; messa
   const pushed = await repushGarmin();
   revalidatePath("/", "layout");
   return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync." };
+}
+
+/** Approve a week written in the app: same checks as the preview, then save and re-send to the watch. */
+export async function saveWeek(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  const lang = await getLang();
+  const ws = String(form.get("w") ?? "");
+  if (!isIsoDate(ws) || weekStart(ws) !== ws) return { ok: false };
+  const today = todayLocal();
+  // Days before today keep what they were: their fields are not sent.
+  const choices = Array.from({ length: 7 }, (_, i) => (addDays(ws, i) < today ? null : parseChoice(form.get(`t${i}`), form.get(`k${i}`), form.get(`x${i}`))));
+  const [prevOv, curOv] = await Promise.all([db.overridesBetween(addDays(ws, -7), addDays(ws, -1)), db.overridesBetween(ws, addDays(ws, 6))]);
+  const r = checkWeek(ws, choices, planWeek(addDays(ws, -7), prevOv), planWeek(ws, curOv), today);
+  if (r.block) return { ok: false, message: r.block[lang] };
+  await db.savePlanWeek(ws, choices, r.week, today);
+  const pushed = await repushGarmin();
+  revalidatePath("/", "layout");
+  return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "השבוע נשמר. השעון יתעדכן בסנכרון הבא." : "Week saved. The watch will update at the next sync." };
 }
 
 export async function revertDay(form: FormData): Promise<{ ok: boolean; message?: string }> {

@@ -8,6 +8,7 @@ export default async function MorePage() {
   const he = lang === "he";
   const items = [
     { href: "/log", ic: "≡", title: t("log"), sub: he ? "כל הריצות והאימונים שנרשמו" : "All logged runs and sessions" },
+    { href: "/plan-week", ic: "📝", title: he ? "כתיבת שבוע" : "Write a week", sub: he ? "שבוע שעוד לא בתוכנית: הצעה, בדיקות בטיחות ואישור" : "A week not yet in the plan: suggestion, safety checks, approval" },
     { href: "/races", ic: "⚑", title: t("races"), sub: he ? "חיפה ותל אביב: יעדים ותוכנית מרוץ" : "Haifa & Tel Aviv: targets and race plan" },
     { href: "/exercises", ic: "💪", title: he ? "תרגילי כוח וגמישות" : "Strength & mobility exercises", sub: he ? "איור והסבר לכל תרגיל" : "Drawing and how-to for each exercise" },
     { href: "/trx", ic: "⏱", title: he ? "אימון TRX" : "TRX workout", sub: he ? "אנימציה לכל תרגיל וטיימר עבודה/מנוחה" : "Animated exercises and a work/rest timer" },

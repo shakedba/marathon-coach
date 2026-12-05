@@ -11,6 +11,7 @@ import { getLang } from "@/lib/lang";
 import { weekKm } from "@/lib/rebalance";
 import { extrasWeek } from "@/lib/extras";
 import { SwipeNav } from "@/components/SwipeNav";
+import { weekWritable } from "@/lib/week-plan";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +22,11 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const today = todayLocal();
   const { w } = await searchParams;
   const ws = weekStart(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today);
-  const [{ days, plan, overrides, strength }, proposals, extraStatus, lastSync] = await Promise.all([
+  const writable = weekWritable(ws, today);
+  const [{ days, plan, overrides, strength }, proposals, extraStatus, lastSync, written] = await Promise.all([
     loadWeek(ws, today), db.pendingProposals(), db.extraStatusesBetween(ws, addDays(ws, 6)),
     db.kvGet<{ at: string; errors: string[] }>("last_sync"),
+    writable ? db.planWeekChoices(ws) : Promise.resolve(null),
   ]);
   const extras = extrasWeek(ws, overrides, strength);
   const actual = Math.round(days.reduce((s, d) => s + d.actualKm, 0) * 10) / 10;
@@ -40,6 +43,12 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <p className="muted" style={{ margin: 0 }}>{t("planned")}: {weekKm(plan)} {t("km")} · {t("actual")}: {actual} {t("km")}</p>
         <SyncStatus lastAt={lastSync?.at ?? null} error={lastSync?.errors?.length ? lastSync.errors.join("; ") : undefined} lang={lang} />
       </div>
+      {writable && (
+        <div className={written ? "row" : "card"} style={{ marginBlock: 8 }}>
+          {!written && <p style={{ marginTop: 0 }}>{lang === "he" ? "השבוע הזה עוד לא כתוב בתוכנית." : "This week isn't written in the plan yet."}</p>}
+          <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : (lang === "he" ? "📝 כתיבת השבוע" : "📝 Write the week")}</Link>
+        </div>
+      )}
       <Proposals items={proposals.filter((p) => p.proposal.weekStart === ws)} lang={lang} />
       <div className="card">
         <table>
