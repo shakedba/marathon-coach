@@ -14,10 +14,21 @@ describe("isRaceDay", () => {
   });
 });
 
-describe("Tel Aviv weeks (approved 30 Nov 2026)", () => {
+describe("Tel Aviv weeks (approved 30 Nov and 5 Dec 2026)", () => {
+  it("weeks of 14 and 21 Dec: intervals / tempo on Tuesday, long 20 then 24, steps add up to the distance", async () => {
+    const { basePlanFor } = await import("./plan");
+    const dist = (steps: any[]): number => steps.reduce((a, s) => a + (s.kind === "repeat" ? s.times * dist(s.steps) : s.distM ?? 0), 0);
+    expect(basePlanFor("2026-12-15")).toMatchObject({ type: "intervals", km: 12, key: true });
+    expect(basePlanFor("2026-12-22")).toMatchObject({ type: "tempo", km: 12, key: true });
+    expect([basePlanFor("2026-12-19").km, basePlanFor("2026-12-26").km]).toEqual([20, 24]);
+    for (const d of ["2026-12-15", "2026-12-22"]) expect(dist(basePlanFor(d).steps!)).toBe(12000);
+    // No plan gap: every day up to 27 Dec is planned (rest days included), the next week is still outline-only.
+    expect(basePlanFor("2026-12-14").type).toBe("easy");
+    expect(basePlanFor("2026-12-28").type).toBe("rest");
+  });
   it("first two weeks: 5 runs, rest Wed + Sun, long run Saturday, totals match the outline", async () => {
     const { TLV_PLAN, TLV_OUTLINE, basePlanFor } = await import("./plan");
-    for (const monday of ["2026-11-30", "2026-12-07"]) {
+    for (const monday of ["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21"]) {
       const days = Array.from({ length: 7 }, (_, i) => basePlanFor(new Date(Date.parse(monday) + i * 864e5).toISOString().slice(0, 10)));
       expect(days.filter((d) => d.type !== "rest")).toHaveLength(5);
       expect(days[2].type, `${monday} Wed`).toBe("rest");
@@ -29,7 +40,7 @@ describe("Tel Aviv weeks (approved 30 Nov 2026)", () => {
       const changed = monday === "2026-11-30" ? 5 : 0;
       expect(total).toBe(TLV_OUTLINE.find((w) => w.weekStart === monday)!.km + changed);
     }
-    expect(TLV_PLAN.length).toBe(14);
+    expect(TLV_PLAN.length).toBe(28);
   });
 
   it("recovery week is easy only; every run has an HR cap and a pace", async () => {

@@ -249,6 +249,50 @@ function thresholdMinutes(km: number, n: number): W {
     ],
   };
 }
+/** First intervals after Haifa: n × 800 m @ interval pace, 400 m easy jog between, cool-down to `km`. */
+function tIntervals800(km: number, n: number): W {
+  const wu = 3;
+  const cd = Math.max(1, Math.round((km - wu - n * 1.2) * 10) / 10);
+  return {
+    type: "intervals",
+    km,
+    pace: Z.interval.pace,
+    hrCap: 185, // ~98% of max HR ~189: sanity check only (reps are run by pace + effort)
+    title: t(`${n}×800 m intervals (${km} km)`, `אינטרוולים ${n}×800 מ' (${km} ק"מ)`),
+    key: true,
+    notes: t(
+      `3 km easy, then ${n}×800 m at 4:20-4:30/km (3:28-3:36 per 800, effort 8/10), 400 m easy jog between, then easy to ${km} km. First intervals since Haifa: all reps the same pace; if the last two are slower than 3:40, stop there.`,
+      `3 ק"מ קל, ואז ${n} פעמים 800 מ' בקצב 4:20-4:30 לק"מ (3:28-3:36 ל-800, מאמץ 8 מ-10), 400 מ' ריצה קלה ביניהן, ואז קל עד ${km} ק"מ. אינטרוולים ראשונים מאז חיפה: כל החזרות באותו קצב; אם שתיים אחרונות איטיות מ-3:40, לעצור שם.`,
+    ),
+    steps: [
+      { kind: "warmup", distM: wu * 1000, pace: Z.easy.pace },
+      { kind: "repeat", times: n, steps: [{ kind: "active", distM: 800, pace: Z.interval.pace }, { kind: "recovery", distM: 400, pace: Z.easy.pace }] },
+      { kind: "cooldown", distM: cd * 1000, pace: Z.easy.pace },
+    ],
+  };
+}
+/** Continuous tempo at threshold pace between a 3 km warm-up and an easy cool-down. */
+function tTempo(km: number, tempoKm: number): W {
+  const wu = 3;
+  const cd = km - wu - tempoKm;
+  return {
+    type: "tempo",
+    km,
+    pace: Z.threshold.pace,
+    hrCap: Z.threshold.hr[1],
+    title: t(`${km} km with ${tempoKm} km tempo`, `${km} ק"מ עם ${tempoKm} ק"מ טמפו`),
+    key: true,
+    notes: t(
+      `3 km easy, ${tempoKm} km steady at 4:45-4:52/km (effort 7, "comfortably hard", HR 165-173 if real), then ${cd} km easy. Even, not faster.`,
+      `3 ק"מ קל, ${tempoKm} ק"מ רצוף בקצב 4:45-4:52 לק"מ (מאמץ 7, "קשה בנוח", דופק 165-173 אם אמיתי), ואז ${cd} ק"מ קל. אחיד, לא מהר יותר.`,
+    ),
+    steps: [
+      { kind: "warmup", distM: wu * 1000, pace: Z.easy.pace },
+      { kind: "active", distM: tempoKm * 1000, pace: Z.threshold.pace },
+      { kind: "cooldown", distM: cd * 1000, pace: Z.easy.pace },
+    ],
+  };
+}
 const tLong = (km: number, notes?: Text): W => ({
   ...long(km, 350),
   pace: Z.easy.pace,
@@ -282,6 +326,32 @@ const tlvWeeks: Workout[][] = [
     tLong(15, t(
       "14-16 km long and easy (5:40-6:05, effort 3-4). First long run since Haifa: if the legs feel heavy, stop at 14.",
       "14-16 ק\"מ ארוכה וקלה (5:40-6:05, מאמץ 3-4). הארוכה הראשונה מאז חיפה: אם הרגליים כבדות, לעצור ב-14.",
+    )),
+    R(),
+  ]),
+  // Week of 14 Dec (rebuild ~55 km) - approved 5 Dec 2026. First intervals; long 20 (stop at 18 if the legs are heavy).
+  week("2026-12-14", [
+    tEasy(8),
+    tIntervals800(12, 6),
+    R(),
+    easyStrides(9, 6),
+    tRecovery(6),
+    tLong(20, t(
+      "20 km long and easy (5:40-6:05, effort 3-4). Longest since Haifa: if the legs feel heavy, stop at 18. Water from 60 min, gel at 75 min.",
+      "20 ק\"מ ארוכה וקלה (5:40-6:05, מאמץ 3-4). הארוכה ביותר מאז חיפה: אם הרגליים כבדות, לעצור ב-18. מים מ-60 דק', ג'ל ב-75 דק'.",
+    )),
+    R(),
+  ]),
+  // Week of 21 Dec (build ~62 km) - approved 5 Dec 2026. First tempo; long 24.
+  week("2026-12-21", [
+    tEasy(10),
+    tTempo(12, 5),
+    R(),
+    easyStrides(10, 6),
+    tRecovery(6),
+    tLong(24, t(
+      "24 km long and easy (5:40-6:05, effort 3-4). Gels every 30-35 min from 45 min; practice race fuelling.",
+      "24 ק\"מ ארוכה וקלה (5:40-6:05, מאמץ 3-4). ג'ל כל 30-35 דק' החל מ-45 דק'; לתרגל את התזונה של המרוץ.",
     )),
     R(),
   ]),
