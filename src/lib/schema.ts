@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS overrides (
 CREATE TABLE IF NOT EXISTS day_status (
   date date PRIMARY KEY,
   status text NOT NULL,                -- done | skipped
-  reason text,                         -- time | tired | ill | fever | niggle
+  reason text,                         -- time | tired | ill | fever | niggle | rain | heat | wind | weather | other (note = free text)
   feel integer,
   note text,
   updated_at timestamptz NOT NULL DEFAULT now()

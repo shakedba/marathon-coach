@@ -53,6 +53,18 @@ describe("rebalance", () => {
     expect(weekKm(after)).toBeLessThanOrEqual(weekKm(week));
   });
 
+  it("rule 7: weather and 'other' are handled exactly like no time (key session moved, easy run dropped)", () => {
+    const week = planWeek(W5, {});
+    const asTime = proposeRebalance(week, "2026-08-18", "time", "2026-08-18");
+    for (const r of ["rain", "heat", "wind", "weather", "other"] as const) {
+      const p = proposeRebalance(week, "2026-08-18", r, "2026-08-18");
+      expect(p.changes, r).toEqual(asTime.changes);
+      expect(p.summary, r).toEqual(asTime.summary);
+      expect(p.trigger.reason).toBe(r);
+      expect(proposeRebalance(week, W5, r, W5).changes, r).toHaveLength(0);
+    }
+  });
+
   it("never creates back-to-back hard days (missed Fri MP before Sat long -> dropped)", () => {
     const p = proposeRebalance(planWeek(W5, {}), "2026-08-21", "time", "2026-08-21");
     expect(p.changes).toHaveLength(0);

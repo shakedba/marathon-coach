@@ -48,7 +48,7 @@ export interface RaceInfo {
   goalTime?: string;
 }
 
-export type SkipReason = "time" | "tired" | "ill" | "fever" | "niggle";
+export type SkipReason = "time" | "tired" | "ill" | "fever" | "niggle" | "rain" | "heat" | "wind" | "weather" | "other";
 
 export interface DayStatus {
   date: string;
