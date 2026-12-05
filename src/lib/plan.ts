@@ -227,10 +227,10 @@ function easyStrides(km: number, n = 6): W {
   };
 }
 /** Easy run with n × 1 min at threshold effort, 2 min easy between (first touch of speed after a marathon). */
-// repKm: distance of one rep + jog. The approved 8 Dec session keeps its original 0.9 km; weeks written in the
-// app use 0.6 km (1 min fast + 2 min jog ≈ 3 min at ~5:00/km), so the cool-down fills the day to `km`.
-function thresholdMinutes(km: number, n: number, repKm = 0.9): W {
-  const workKm = Math.round(n * repKm * 10) / 10;
+// One rep + jog ≈ 0.6 km (1 min fast + 2 min jog ≈ 3 min at ~5:00/km), so the cool-down fills the day to `km`.
+// 5 Dec 2026 (approved: "next week per the original plan"): 8 Dec now reaches its planned 10 km (was ~8.2 on the watch).
+function thresholdMinutes(km: number, n: number): W {
+  const workKm = Math.round(n * 0.6 * 10) / 10;
   const wu = 3;
   const cd = Math.max(1, Math.round((km - wu - workKm) * 10) / 10);
   return {
@@ -443,7 +443,7 @@ export function buildDay(date: string, c: DayChoice): Workout {
       case "long": return tLong(c.km);
       case "longmp": return tLongMp(c.km, x);
       case "intervals": return tIntervals800(c.km, x);
-      case "threshold": return thresholdMinutes(c.km, x, 0.6);
+      case "threshold": return thresholdMinutes(c.km, x);
       case "tempo": return tTempo(c.km, x);
       case "mp": return tMp(c.km, x);
     }
