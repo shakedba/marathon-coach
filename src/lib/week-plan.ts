@@ -29,15 +29,33 @@ export function suggestWeek(monday: string, prev: Workout[]): DayChoice[] {
   const prevKm = weekKm(prev);
   const total = o?.km ?? Math.round(prevKm * 1.05);
   const key = o?.key.en ?? "";
-  const longM = /long (\d+)/i.exec(key);
+  const longM = /(?<!medium-)long (\d+)/i.exec(key);
   const prevLong = Math.max(0, ...prev.map((w) => w.km));
   const longKm = longM ? Number(longM[1]) : Math.min(prevLong + 2, 32);
   const mpFinish = /last (\d+) @ MP/i.exec(key);
   const long: DayChoice = mpFinish ? { kind: "longmp", km: longKm, x: Number(mpFinish[1]) } : { kind: "long", km: longKm };
   const mpRun = /\bMP (\d+)/.exec(key);
+  const cruise = /(\d+)×1 km @ threshold/.exec(key);
   const quality: DayChoice = mpRun
     ? { kind: "mp", km: Number(mpRun[1]) + 4, x: Number(mpRun[1]) }
-    : /tempo/i.test(key) ? { kind: "tempo", km: 12, x: 6 } : { kind: "intervals", km: 12, x: 6 };
+    : cruise
+      ? { kind: "cruise", km: Math.ceil(3 + Number(cruise[1]) * 1.3 + 2), x: Number(cruise[1]) }
+      : /tempo/i.test(key) ? { kind: "tempo", km: 12, x: 6 } : { kind: "intervals", km: 12, x: 6 };
+  const ml = /medium-long (\d+)/i.exec(key);
+  if (ml) {
+    // 6 runs (from 28 Dec 2026): medium-long Thursday, strides Wednesday, rest Sunday.
+    const mlKm = Number(ml[1]);
+    const rest = Math.max(12, total - long.km - quality.km - mlKm - 6);
+    return [
+      { kind: "easy", km: Math.max(6, Math.floor(rest / 2)) },
+      quality,
+      { kind: "strides", km: Math.max(6, Math.ceil(rest / 2)), x: 6 },
+      { kind: "easy", km: mlKm },
+      { kind: "recovery", km: 6 },
+      long,
+      { kind: "rest", km: 0 },
+    ];
+  }
   const rest = Math.max(10, total - long.km - quality.km - 6);
   return [
     { kind: "easy", km: Math.max(5, Math.floor(rest / 2)) },
