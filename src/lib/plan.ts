@@ -210,19 +210,68 @@ const tRecovery = (km: number) =>
     hrCap: Z.recovery.hrMax,
     notes: t("Recovery: slower than easy, effort 2/10.", "התאוששות: לאט יותר מקל, מאמץ 2 מ-10."),
   });
-/** Easy run + n×20 s strides (effort 8, not a sprint) with 60 s walk/jog between. */
+/** Distance of a stride block: n × (20 s + 60 s jog) ≈ 80 s at ~5:00/km on average. */
+const strideKm = (n: number) => Math.round(((n * 80) / 300) * 10) / 10;
+const STRIDE_CD_KM = 0.8;
+/**
+ * Easy run + n×20 s strides (effort 8, not a sprint) with 60 s jog between, then a short easy finish.
+ * 11 Dec 2026 (athlete): the strides must be watch steps inside the run's distance - they used to come after the
+ * full easy distance, so the watch never prompted them on an 8 km run.
+ */
 function easyStrides(km: number, n = 6): W {
   const base = tEasy(km);
+  const easyKm = Math.round((km - strideKm(n) - STRIDE_CD_KM) * 10) / 10;
   return {
     ...base,
     title: t(`${km} km easy + ${n} strides`, `${km} ק"מ קל + ${n} האצות`),
     notes: t(
-      `${base.notes!.en} At the end: ${n}×20 s strides, fast but relaxed (effort 8, not a sprint), 60 s easy jog between.`,
-      `${base.notes!.he} בסוף: ${n} האצות של 20 שנ', מהר אבל משוחרר (מאמץ 8, לא ספרינט), 60 שנ' ריצה קלה ביניהן.`,
+      `${base.notes!.en} After ${easyKm} km the watch starts ${n}×20 s strides, fast but relaxed (effort 8, not a sprint), 60 s easy jog between; then ${STRIDE_CD_KM} km easy.`,
+      `${base.notes!.he} אחרי ${easyKm} ק"מ השעון מתחיל ${n} האצות של 20 שנ', מהר אבל משוחרר (מאמץ 8, לא ספרינט), 60 שנ' ריצה קלה ביניהן; ואז ${STRIDE_CD_KM} ק"מ קל.`,
     ),
     steps: [
-      { kind: "active", distM: km * 1000, pace: Z.easy.pace, hrMax: Z.easy.hrMax },
+      { kind: "active", distM: easyKm * 1000, pace: Z.easy.pace, hrMax: Z.easy.hrMax },
       { kind: "repeat", times: n, steps: [{ kind: "active", timeS: 20 }, { kind: "recovery", timeS: 60 }] },
+      { kind: "cooldown", distM: STRIDE_CD_KM * 1000, pace: Z.easy.pace },
+    ],
+  };
+}
+/**
+ * 5 km time trial (14 Dec 2026 plan): sets the Tel Aviv target and the training paces.
+ * 3 km easy, 4 strides, 5 km even all-out (first km not faster than 4:35), 2 km easy.
+ */
+function fiveKTest(): W {
+  return {
+    type: "fast", km: 11, key: true, pace: [260, 280], // no HR cap: an all-out effort
+    title: t("5 km test (11 km)", 'מבחן 5 ק"מ (11 ק"מ)'),
+    notes: t(
+      "3 km easy, 4×20 s strides, then 5 km as fast as you can hold evenly - first km not faster than 4:35, push from km 3. Flat route, no stops. Then 2 km easy. Send me the time: it sets the target.",
+      '3 ק"מ קל, 4 האצות של 20 שנ\', ואז 5 ק"מ הכי מהר שאפשר להחזיק באחידות - הק"מ הראשון לא מהיר מ-4:35, ללחוץ מק"מ 3. מסלול שטוח, בלי עצירות. ואז 2 ק"מ קל. את הזמן לשלוח לי: הוא קובע את היעד.',
+    ),
+    steps: [
+      { kind: "warmup", distM: 3000, pace: Z.easy.pace },
+      { kind: "repeat", times: 4, steps: [{ kind: "active", timeS: 20 }, { kind: "recovery", timeS: 60 }] },
+      { kind: "active", distM: 5000 },
+      { kind: "cooldown", distM: 2000, pace: Z.easy.pace },
+    ],
+  };
+}
+/**
+ * Half marathon on Fri 25 Dec 2026 (Mateh Asher, 07:00, flat) as a long training run, not for a result:
+ * 2 km warm-up, lap button at the start line, 11 km easy, 10.1 km at marathon pace.
+ */
+function halfAsTraining(): W {
+  return {
+    type: "long", km: 23, key: true, pace: Z.easy.pace, hrCap: Z.mp.hr[1],
+    title: t("Half marathon as a long run (23 km)", 'חצי מרתון כאימון ארוך (23 ק"מ)'),
+    notes: t(
+      "Mateh Asher, start 07:00. Not a race. 2 km easy warm-up, then press LAP at the start line. First 11 km easy (5:35-5:45) - let everyone go. Last 10.1 km at marathon pace 5:05-5:10, not faster even if it feels easy. Gel at ~km 10, before the pace part; water at the stations.",
+      'מטה אשר, זינוק 07:00. לא מרוץ. 2 ק"מ חימום קל, ואז ללחוץ LAP על קו הזינוק. 11 ק"מ ראשונים קל (5:35-5:45) - לתת לכולם לברוח. 10.1 ק"מ אחרונים בקצב מרתון 5:05-5:10, לא מהר יותר גם אם קל. ג\'ל בערך בק"מ 10, לפני החלק בקצב; מים בתחנות.',
+    ),
+    steps: [
+      { kind: "warmup", distM: 2000, pace: Z.easy.pace },
+      { kind: "recovery" },
+      { kind: "active", distM: 11000, pace: [335, 345], hrMax: Z.easy.hrMax },
+      { kind: "active", distM: 10100, pace: [305, 310] },
     ],
   };
 }
@@ -331,30 +380,25 @@ const tlvWeeks: Workout[][] = [
     )),
     R(),
   ]),
-  // Week of 14 Dec (rebuild ~55 km) - approved 5 Dec 2026. First intervals; long 20 (stop at 18 if the legs are heavy).
+  // Week of 14 Dec (~55 km). 11 Dec 2026 (athlete: "more ambitious"; Wednesdays are free now): 5 km test instead of
+  // 6×800 (sets the target), Wednesday recovery run, rest Friday before the long run, long 20 with the last 4 @ MP.
   week("2026-12-14", [
     tEasy(8),
-    tIntervals800(12, 6),
-    R(),
-    easyStrides(9, 6),
+    fiveKTest(),
     tRecovery(6),
-    tLong(20, t(
-      "20 km long and easy (5:40-6:05, effort 3-4). Longest since Haifa: if the legs feel heavy, stop at 18. Water from 60 min, gel at 75 min.",
-      "20 ק\"מ ארוכה וקלה (5:40-6:05, מאמץ 3-4). הארוכה ביותר מאז חיפה: אם הרגליים כבדות, לעצור ב-18. מים מ-60 דק', ג'ל ב-75 דק'.",
-    )),
+    easyStrides(10, 6),
+    R(),
+    tLongMp(20, 4),
     R(),
   ]),
-  // Week of 21 Dec (build ~62 km) - approved 5 Dec 2026. First tempo; long 24.
+  // Week of 21 Dec (~63 km). 11 Dec 2026: half marathon Fri 25 Dec (Mateh Asher, 07:00) as the long run.
   week("2026-12-21", [
     tEasy(10),
     tTempo(12, 5),
-    R(),
-    easyStrides(10, 6),
+    tEasy(6),
+    easyStrides(6, 4),
+    halfAsTraining(),
     tRecovery(6),
-    tLong(24, t(
-      "24 km long and easy (5:40-6:05, effort 3-4). Gels every 30-35 min from 45 min; practice race fuelling.",
-      "24 ק\"מ ארוכה וקלה (5:40-6:05, מאמץ 3-4). ג'ל כל 30-35 דק' החל מ-45 דק'; לתרגל את התזונה של המרוץ.",
-    )),
     R(),
   ]),
 ];
@@ -375,6 +419,23 @@ function tMp(km: number, mpKm: number): W {
     ],
   };
 }
+/** n × 1 km at threshold (4:45-4:52) with 90 s easy jog, 3 km warm-up, easy cool-down to `km`. */
+function tCruise(km: number, n: number): W {
+  const cd = Math.round((km - 3 - n * 1.3) * 10) / 10;
+  return {
+    type: "tempo", km, pace: Z.threshold.pace, hrCap: Z.threshold.hr[1], key: true,
+    title: t(`${n}×1 km @ threshold (${km} km)`, `${n}×1 ק"מ בקצב סף (${km} ק"מ)`),
+    notes: t(
+      `3 km easy, ${n}×1 km at 4:45-4:52 (effort 7, "comfortably hard") with 90 s easy jog, then ${cd} km easy. All reps the same pace.`,
+      `3 ק"מ קל, ${n} פעמים 1 ק"מ בקצב 4:45-4:52 (מאמץ 7, "קשה בנוח") עם 90 שנ' ריצה קלה, ואז ${cd} ק"מ קל. כל החזרות באותו קצב.`,
+    ),
+    steps: [
+      { kind: "warmup", distM: 3000, pace: Z.easy.pace },
+      { kind: "repeat", times: n, steps: [{ kind: "active", distM: 1000, pace: Z.threshold.pace }, { kind: "recovery", timeS: 90, pace: Z.easy.pace }] },
+      { kind: "cooldown", distM: cd * 1000, pace: Z.easy.pace },
+    ],
+  };
+}
 /** Long run with the last `mpKm` at marathon pace. */
 function tLongMp(km: number, mpKm: number): W {
   const easyKm = km - mpKm;
@@ -391,7 +452,7 @@ function tLongMp(km: number, mpKm: number): W {
 
 // ---------- weeks written in the app (plan_weeks table) ----------
 /** One day of a week written in the app: a workout kind, its distance and one parameter (reps / km at pace). */
-export type DayKind = "rest" | "easy" | "recovery" | "strides" | "long" | "longmp" | "intervals" | "threshold" | "tempo" | "mp";
+export type DayKind = "rest" | "easy" | "recovery" | "strides" | "long" | "longmp" | "intervals" | "threshold" | "cruise" | "tempo" | "mp";
 export interface DayChoice { kind: DayKind; km: number; x?: number }
 export const DAY_KINDS: { kind: DayKind; label: Text; x?: Text }[] = [
   { kind: "rest", label: t("Rest", "מנוחה") },
@@ -402,10 +463,11 @@ export const DAY_KINDS: { kind: DayKind; label: Text; x?: Text }[] = [
   { kind: "longmp", label: t("Long, MP finish", "ארוכה עם סיום בקצב מרתון"), x: t("km @ MP", 'ק"מ בקצב מרתון') },
   { kind: "intervals", label: t("Intervals 800 m", "אינטרוולים 800 מ'"), x: t("reps", "חזרות") },
   { kind: "threshold", label: t("1 min @ threshold", "דקה בקצב סף"), x: t("reps", "חזרות") },
+  { kind: "cruise", label: t("1 km reps @ threshold", 'חזרות 1 ק"מ בקצב סף'), x: t("reps", "חזרות") },
   { kind: "tempo", label: t("Tempo", "טמפו"), x: t("km tempo", 'ק"מ טמפו') },
   { kind: "mp", label: t("Marathon pace", "קצב מרתון"), x: t("km @ MP", 'ק"מ בקצב מרתון') },
 ];
-const X_DEFAULT: Partial<Record<DayKind, number>> = { strides: 6, longmp: 6, intervals: 6, threshold: 6, tempo: 5, mp: 8 };
+const X_DEFAULT: Partial<Record<DayKind, number>> = { strides: 6, longmp: 6, intervals: 6, threshold: 6, cruise: 5, tempo: 5, mp: 8 };
 
 /** Why a day choice is invalid, or null. */
 export function choiceError(c: DayChoice): Text | null {
@@ -416,10 +478,15 @@ export function choiceError(c: DayChoice): Text | null {
   switch (c.kind) {
     case "strides": case "threshold":
       if (x < 3 || x > 10) return t("3-10 reps.", "בין 3 ל-10 חזרות.");
-      return c.kind === "threshold" ? need(3 + Math.ceil(x * 0.6) + 1, "Too short for those reps.", "קצר מדי לכמות החזרות.") : null;
+      return c.kind === "threshold"
+        ? need(3 + Math.ceil(x * 0.6) + 1, "Too short for those reps.", "קצר מדי לכמות החזרות.")
+        : need(Math.ceil(strideKm(x) + STRIDE_CD_KM) + 2, "Too short for those strides.", "קצר מדי לכמות ההאצות.");
     case "intervals":
       if (x < 3 || x > 10) return t("3-10 reps.", "בין 3 ל-10 חזרות.");
       return need(Math.ceil(3 + x * 1.2 + 1), "Too short for those reps (3 km warm-up + 1.2 km a rep + cool-down).", 'קצר מדי לכמות החזרות (3 ק"מ חימום + 1.2 ק"מ לחזרה + שחרור).');
+    case "cruise":
+      if (x < 3 || x > 10) return t("3-10 reps.", "בין 3 ל-10 חזרות.");
+      return need(Math.ceil(3 + x * 1.3 + 1), "Too short for those reps (3 km warm-up + 1.3 km a rep + cool-down).", 'קצר מדי לכמות החזרות (3 ק"מ חימום + 1.3 ק"מ לחזרה + שחרור).');
     case "tempo": case "mp":
       if (x < 2 || x > 20) return t("2-20 km at pace.", 'בין 2 ל-20 ק"מ בקצב.');
       return need(x + 4, "Leave 3 km warm-up and 1 km cool-down.", 'צריך 3 ק"מ חימום ו-1 ק"מ שחרור.');
@@ -444,6 +511,7 @@ export function buildDay(date: string, c: DayChoice): Workout {
       case "longmp": return tLongMp(c.km, x);
       case "intervals": return tIntervals800(c.km, x);
       case "threshold": return thresholdMinutes(c.km, x);
+      case "cruise": return tCruise(c.km, x);
       case "tempo": return tTempo(c.km, x);
       case "mp": return tMp(c.km, x);
     }
@@ -461,20 +529,23 @@ export const outlineFor = (monday: string) => TLV_OUTLINE.find((w) => w.weekStar
 export const TLV_OUTLINE: { weekStart: string; phase: Text; km: number; key: Text }[] = [
   // Updated 25 Nov 2026 (approved): after Haifa (3:44:20, faded from km 35). Recovery went well (4 + 6 km easy Tue-Wed).
   // 30 Nov 2026 (approved): goal 3:35-3:38; 5 runs a week (6 in the peak weeks), long run Saturday, rest Wed + Sun.
-  // Day-level weeks live in TLV_PLAN and are added two weeks at a time.
+  // 11 Dec 2026 (athlete: "more ambitious"; Wednesdays free now): 6 runs a week from 28 Dec, a medium-long run on
+  // Thursday (the fix for fading after km 35), more MP inside long runs, peak 95 (was 88). Rest Sunday. 5 km test on
+  // 15 Dec sets the target; half marathon 25 Dec as the long run. Rises stay <= ~12% a week outside the return.
+  // Day-level weeks live in TLV_PLAN (in code) or plan_weeks (written in the app).
   { weekStart: "2026-11-23", phase: t("Recovery", "התאוששות"), km: 20, key: t("Easy only, 3-4 short runs", "רק קל, 3-4 ריצות קצרות") },
   { weekStart: "2026-11-30", phase: t("Recovery", "התאוששות"), km: 41, key: t("Easy only, 5 runs, strides Fri", "רק קל, 5 ריצות, האצות בשישי") },
   { weekStart: "2026-12-07", phase: t("Return", "חזרה"), km: 47, key: t("6×1 min @ threshold, strides, long 14-16", "6×דקה בקצב סף, האצות, ארוכה 14-16") },
-  { weekStart: "2026-12-14", phase: t("Rebuild", "בנייה מחדש"), km: 55, key: t("First intervals, long 20", "אינטרוולים ראשונים, ארוכה 20") },
-  { weekStart: "2026-12-21", phase: t("Build", "בנייה"), km: 62, key: t("Tempo, long 24", "טמפו, ארוכה 24") },
-  { weekStart: "2026-12-28", phase: t("Build", "בנייה"), km: 70, key: t("Long intervals, long 26 with last 6 @ MP", "אינטרוולים ארוכים, ארוכה 26 עם 6 אחרונים בקצב מרתון") },
-  { weekStart: "2027-01-04", phase: t("Build", "בנייה"), km: 75, key: t("MP 14, long 28-30", "קצב מרתון 14, ארוכה 28-30") },
-  { weekStart: "2027-01-11", phase: t("Cutback", "הורדה"), km: 62, key: t("Long 20", "ארוכה 20") },
-  { weekStart: "2027-01-18", phase: t("Build", "בנייה"), km: 80, key: t("MP 16, long 32 with last 10 @ MP", "קצב מרתון 16, ארוכה 32 עם 10 אחרונים בקצב מרתון") },
-  { weekStart: "2027-01-25", phase: t("Checkpoint", "נקודת בדיקה"), km: 75, key: t("Tune-up half, even pacing -> set target", "חצי הכנה בפריסה שווה -> קביעת יעד") },
-  { weekStart: "2027-02-01", phase: t("Peak", "שיא"), km: 88, key: t("Long 34-35 with MP finish", "ארוכה 34-35 עם סיום בקצב מרתון") },
-  { weekStart: "2027-02-08", phase: t("Taper", "טייפר"), km: 65, key: t("Long 24", "ארוכה 24") },
-  { weekStart: "2027-02-15", phase: t("Taper", "טייפר"), km: 50, key: t("Long 14", "ארוכה 14") },
+  { weekStart: "2026-12-14", phase: t("Rebuild", "בנייה מחדש"), km: 55, key: t("5 km test, long 20 with last 4 @ MP", 'מבחן 5 ק"מ, ארוכה 20 עם 4 אחרונים בקצב מרתון') },
+  { weekStart: "2026-12-21", phase: t("Build", "בנייה"), km: 63, key: t("Tempo, half marathon as a long run (last 10 @ MP)", "טמפו, חצי מרתון כאימון ארוך (10 אחרונים בקצב מרתון)") },
+  { weekStart: "2026-12-28", phase: t("Build", "בנייה"), km: 70, key: t("5×1 km @ threshold, medium-long 14, long 26 with last 8 @ MP", 'סף 5×1 ק"מ, בינונית-ארוכה 14, ארוכה 26 עם 8 אחרונים בקצב מרתון') },
+  { weekStart: "2027-01-04", phase: t("Build", "בנייה"), km: 78, key: t("MP 14, medium-long 16, long 30", "קצב מרתון 14, בינונית-ארוכה 16, ארוכה 30") },
+  { weekStart: "2027-01-11", phase: t("Cutback", "הורדה"), km: 65, key: t("6×800 m, medium-long 14, long 22", "אינטרוולים 6×800, בינונית-ארוכה 14, ארוכה 22") },
+  { weekStart: "2027-01-18", phase: t("Build", "בנייה"), km: 86, key: t("6×1 km @ threshold, medium-long 18, long 32 with last 12 @ MP", 'סף 6×1 ק"מ, בינונית-ארוכה 18, ארוכה 32 עם 12 אחרונים בקצב מרתון') },
+  { weekStart: "2027-01-25", phase: t("Checkpoint", "נקודת בדיקה"), km: 80, key: t("10 km test at race effort, medium-long 16, long 28", 'מבחן 10 ק"מ במאמץ מרוץ, בינונית-ארוכה 16, ארוכה 28') },
+  { weekStart: "2027-02-01", phase: t("Peak", "שיא"), km: 95, key: t("MP 16, medium-long 18, long 34 with last 10 @ MP", "קצב מרתון 16, בינונית-ארוכה 18, ארוכה 34 עם 10 אחרונים בקצב מרתון") },
+  { weekStart: "2027-02-08", phase: t("Taper", "טייפר"), km: 72, key: t("5×1 km @ threshold, medium-long 14, long 26 with last 8 @ MP", 'סף 5×1 ק"מ, בינונית-ארוכה 14, ארוכה 26 עם 8 אחרונים בקצב מרתון') },
+  { weekStart: "2027-02-15", phase: t("Taper", "טייפר"), km: 52, key: t("MP 8, long 16", "קצב מרתון 8, ארוכה 16") },
   { weekStart: "2027-02-22", phase: t("Race", "מרוץ"), km: 57, key: t("Race Fri 26 Feb", "מרוץ שישי 26 בפברואר") },
 ];
 
