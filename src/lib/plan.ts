@@ -236,7 +236,7 @@ function easyStrides(km: number, n = 6): W {
   };
 }
 /**
- * 5 km time trial (14 Dec 2026 plan): sets the Tel Aviv target and the training paces.
+ * 5 km time trial (22 Dec 2026; moved from 15 Dec): sets the Tel Aviv target and the training paces.
  * 3 km easy, 4 strides, 5 km even all-out (first km not faster than 4:35), 2 km easy.
  */
 function fiveKTest(): W {
@@ -380,21 +380,22 @@ const tlvWeeks: Workout[][] = [
     )),
     R(),
   ]),
-  // Week of 14 Dec (~55 km). 11 Dec 2026 (athlete: "more ambitious"; Wednesdays are free now): 5 km test instead of
-  // 6×800 (sets the target), Wednesday recovery run, rest Friday before the long run, long 20 with the last 4 @ MP.
+  // Week of 14 Dec (~56 km). 11 Dec 2026 (athlete: "more ambitious"; Wednesdays are free now): Wednesday recovery run,
+  // rest Friday before the long run, long 20 with the last 4 @ MP. 13 Dec: tempo Tuesday, the 5 km test moved to 22 Dec.
   week("2026-12-14", [
     tEasy(8),
-    fiveKTest(),
+    // 13 Dec 2026 (athlete: no chest strap yet): the 5 km test moves to 22 Dec; tempo here instead.
+    tTempo(12, 5),
     tRecovery(6),
     easyStrides(10, 6),
     R(),
     tLongMp(20, 4),
     R(),
   ]),
-  // Week of 21 Dec (~63 km). 11 Dec 2026: half marathon Fri 25 Dec (Mateh Asher, 07:00) as the long run.
+  // Week of 21 Dec (~62 km). 11 Dec 2026: half marathon Fri 25 Dec (Mateh Asher, 07:00) as the long run.
   week("2026-12-21", [
     tEasy(10),
-    tTempo(12, 5),
+    fiveKTest(), // moved from 15 Dec (13 Dec 2026, athlete); 3 days before the half, which stays a training run
     tEasy(6),
     easyStrides(6, 4),
     halfAsTraining(),
@@ -536,8 +537,8 @@ export const TLV_OUTLINE: { weekStart: string; phase: Text; km: number; key: Tex
   { weekStart: "2026-11-23", phase: t("Recovery", "התאוששות"), km: 20, key: t("Easy only, 3-4 short runs", "רק קל, 3-4 ריצות קצרות") },
   { weekStart: "2026-11-30", phase: t("Recovery", "התאוששות"), km: 41, key: t("Easy only, 5 runs, strides Fri", "רק קל, 5 ריצות, האצות בשישי") },
   { weekStart: "2026-12-07", phase: t("Return", "חזרה"), km: 47, key: t("6×1 min @ threshold, strides, long 14-16", "6×דקה בקצב סף, האצות, ארוכה 14-16") },
-  { weekStart: "2026-12-14", phase: t("Rebuild", "בנייה מחדש"), km: 55, key: t("5 km test, long 20 with last 4 @ MP", 'מבחן 5 ק"מ, ארוכה 20 עם 4 אחרונים בקצב מרתון') },
-  { weekStart: "2026-12-21", phase: t("Build", "בנייה"), km: 63, key: t("Tempo, half marathon as a long run (last 10 @ MP)", "טמפו, חצי מרתון כאימון ארוך (10 אחרונים בקצב מרתון)") },
+  { weekStart: "2026-12-14", phase: t("Rebuild", "בנייה מחדש"), km: 56, key: t("Tempo 5 km, long 20 with last 4 @ MP", 'טמפו 5 ק"מ, ארוכה 20 עם 4 אחרונים בקצב מרתון') },
+  { weekStart: "2026-12-21", phase: t("Build", "בנייה"), km: 62, key: t("5 km test, half marathon as a long run (last 10 @ MP)", 'מבחן 5 ק"מ, חצי מרתון כאימון ארוך (10 אחרונים בקצב מרתון)') },
   { weekStart: "2026-12-28", phase: t("Build", "בנייה"), km: 70, key: t("5×1 km @ threshold, medium-long 14, long 26 with last 8 @ MP", 'סף 5×1 ק"מ, בינונית-ארוכה 14, ארוכה 26 עם 8 אחרונים בקצב מרתון') },
   { weekStart: "2027-01-04", phase: t("Build", "בנייה"), km: 78, key: t("MP 14, medium-long 16, long 30", "קצב מרתון 14, בינונית-ארוכה 16, ארוכה 30") },
   { weekStart: "2027-01-11", phase: t("Cutback", "הורדה"), km: 65, key: t("6×800 m, medium-long 14, long 22", "אינטרוולים 6×800, בינונית-ארוכה 14, ארוכה 22") },
