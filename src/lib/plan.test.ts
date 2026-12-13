@@ -19,14 +19,15 @@ describe("Tel Aviv weeks (approved 30 Nov and 5 Dec 2026)", () => {
     const { basePlanFor } = await import("./plan");
     const dist = (steps: any[]): number => steps.reduce((a, s) => a + (s.kind === "repeat" ? s.times * dist(s.steps) : s.distM ?? 0), 0);
     const est = (steps: any[]): number => steps.reduce((a, s) => a + (s.kind === "repeat" ? s.times * est(s.steps) : (s.distM ?? 0) + (s.timeS ? (s.timeS / 300) * 1000 : 0)), 0);
-    const test = basePlanFor("2026-12-15");
+    // 13 Dec 2026 (athlete: no chest strap yet): tempo on 15 Dec, the 5 km test moved to 22 Dec.
+    expect(basePlanFor("2026-12-15")).toMatchObject({ type: "tempo", km: 12, key: true });
+    expect(dist(basePlanFor("2026-12-15").steps!)).toBe(12000);
+    const test = basePlanFor("2026-12-22");
     expect(test).toMatchObject({ type: "fast", km: 11, key: true });
     expect(test.steps!.some((s) => s.kind === "active" && s.distM === 5000)).toBe(true);
     expect(Math.abs(est(test.steps!) - 11000)).toBeLessThanOrEqual(150);
     expect(basePlanFor("2026-12-16").type).toBe("easy"); // Wednesdays are free now
     expect(basePlanFor("2026-12-19")).toMatchObject({ type: "long", km: 20 });
-    expect(basePlanFor("2026-12-22")).toMatchObject({ type: "tempo", km: 12, key: true });
-    expect(dist(basePlanFor("2026-12-22").steps!)).toBe(12000);
     // Half marathon Fri 25 Dec: a long run, not a race (no taper, no race-week lock), lap button at the start line.
     const hm = basePlanFor("2026-12-25");
     expect(hm).toMatchObject({ type: "long", km: 23, key: true });
@@ -82,7 +83,7 @@ describe("Tel Aviv weeks (approved 30 Nov and 5 Dec 2026)", () => {
   it("recovery week is easy only; every run has an HR cap and a pace", async () => {
     const { TLV_PLAN } = await import("./plan");
     for (const w of TLV_PLAN.filter((x) => x.type !== "rest")) {
-      if (w.date !== "2026-12-15") expect(w.hrCap, w.date).toBeGreaterThan(0); // the 5 km test is all-out
+      if (w.date !== "2026-12-22") expect(w.hrCap, w.date).toBeGreaterThan(0); // the 5 km test is all-out
       expect(w.pace, w.date).toBeDefined();
       if (w.date <= "2026-12-06") expect(w.type, w.date).toBe("easy");
     }
