@@ -1,10 +1,15 @@
 import { decideProposal } from "@/app/actions";
 import { pick, tr } from "@/lib/i18n";
 import { ActionForm, SubmitButton } from "./ActionForm";
+import { MoveOffer } from "./MoveOffer";
 import type { Lang, Proposal } from "@/lib/types";
 
-export function Proposals({ items, lang }: { items: { id: number; proposal: Proposal }[]; lang: Lang }) {
+/** `moves`: per proposal, the later days its skipped session can be moved to (see proposalMoves). */
+export function Proposals({ items, lang, today, moves = {} }: {
+  items: { id: number; proposal: Proposal }[]; lang: Lang; today: string; moves?: Record<number, { date: string; warn: boolean }[]>;
+}) {
   const t = tr(lang);
+  const he = lang === "he";
   if (!items.length) return null;
   return (
     <>
@@ -24,6 +29,14 @@ export function Proposals({ items, lang }: { items: { id: number; proposal: Prop
               </tbody>
             </table>
           )}
+          <MoveOffer
+            from={proposal.trigger.date}
+            targets={moves[id] ?? []}
+            today={today}
+            lang={lang}
+            href={(to) => `/day/${proposal.trigger.date}?edit=postpone-${to}#edit-preview`}
+            title={proposal.changes.length ? (he ? "או לבחור יום בעצמך:" : "Or pick the day yourself:") : undefined}
+          />
           <ActionForm action={decideProposal} success={{ accept: t("fb_accepted"), reject: t("fb_rejected") }} error={t("fb_failed")} className="row" style={{ marginTop: 10 }}>
             <input type="hidden" name="id" value={id} />
             {proposal.changes.length > 0 ? (

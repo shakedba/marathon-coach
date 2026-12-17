@@ -21,7 +21,7 @@ export function EditDay({ week, date, today, lang, op }: {
   if (op) {
     const r = applyEdit(week, date, op, today);
     return (
-      <div className="card edit-preview">
+      <div className="card edit-preview" id="edit-preview">
         <b>{he ? "תצוגה מקדימה של השינוי" : "Preview of the change"}</b>
         {r.writes.length > 0 && (
           <ul className="changes">
@@ -40,7 +40,7 @@ export function EditDay({ week, date, today, lang, op }: {
         {!r.block && r.warnings.length === 0 && <p className="good-text">✓ {he ? "בלי בעיות בטיחות" : "No safety issues"}</p>}
         <div className="row" style={{ marginTop: 10 }}>
           {!r.block && (
-            <ActionForm action={editWorkout} success={he ? "השינוי נשמר ונשלח לשעון" : "Saved and sent to the watch"} error={t("fb_failed")} redirectTo={`/day/${date}`}>
+            <ActionForm action={editWorkout} success={he ? "השינוי נשמר ונשלח לשעון" : "Saved and sent to the watch"} error={t("fb_failed")} redirectTo={`/day/${op.kind === "postpone" ? op.to : date}`}>
               <input type="hidden" name="date" value={date} />
               <input type="hidden" name="op" value={opKey(op)} />
               <SubmitButton primary pendingLabel={t("fb_saving")}>{r.warnings.length ? (he ? "לשנות בכל זאת" : "Change anyway") : (he ? "אשר שינוי" : "Confirm")}</SubmitButton>

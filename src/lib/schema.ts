@@ -132,4 +132,11 @@ CREATE TABLE IF NOT EXISTS strength_overrides (
   session text,                        -- A | A1 | C | B | B+P
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Mobility sessions the athlete moved in the app: false = none that day, true = one moved in
+CREATE TABLE IF NOT EXISTS mobility_overrides (
+  date date PRIMARY KEY,
+  has_session boolean NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 `;

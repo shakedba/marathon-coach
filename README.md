@@ -7,6 +7,7 @@ Hebrew + English, phone-first (installable to the home screen).
 - **Today**: the day's workout (distance, pace, HR cap, steps), Done / Skipped + reason, low-recovery warning.
 - **Week**: plan vs. actual per day; missed, partial and moved sessions.
 - **Rebalance**: a skip (no time / tired / ill / fever / niggle) produces a **suggested** change you accept or reject. Rules are in `src/lib/rebalance.ts` and covered by tests.
+- **Move after a skip**: right after you skip a run, strength or mobility session, the app offers to move it to the next day (highlighted) or another later day that week. Runs and strength open a preview with safety warnings first (⚠️ marks days that have one); mobility moves in one tap to a day without its own session. No offer after ill / fever / niggle: those rules decide the week.
 - **Garmin (unofficial)**: full activity history with laps, recovery data (HRV, sleep, Body Battery, training readiness, resting HR), and the next 7 days of workouts pushed to the Garmin calendar so they appear on the watch.
 - **Strava (official API)**: backup source; copies of Garmin runs are de-duplicated.
 - **Progress**: weekly volume vs. plan, HR at marathon pace over time, Riegel prediction, recovery table.

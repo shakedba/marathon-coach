@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { strengthFor, strengthOn } from "./extras";
 import { planWeek } from "./plan";
-import { addChoices, applyStrengthEdit, missedStrength, parseStrengthOp, strengthOpKey, type StrengthState } from "./strength-edit";
+import { addChoices, applyStrengthEdit, missedStrength, parseStrengthOp, strengthMoveTargets, strengthOpKey, type StrengthState } from "./strength-edit";
 
 const state = (ws: string, sov: StrengthState["sov"] = {}, status: StrengthState["status"] = {}): StrengthState => ({ week: planWeek(ws, {}), sov, status });
 
@@ -26,6 +26,31 @@ describe("applyStrengthEdit", () => {
     const r = applyStrengthEdit("2026-12-11", { kind: "bring", from: "2026-12-10" }, "2026-12-11", s);
     expect(r.block).toBeNull();
     expect(r.writes).toEqual([{ date: "2026-12-10", id: null }, { date: "2026-12-11", id: "C" }]);
+  });
+  it("a session skipped today can go to a later day; one not answered yet can't", () => {
+    const skipped = state(WS, {}, { "2026-12-10:strength": "skipped" });
+    // Tuesday's B is past and was never done, so it stays on the list too.
+    expect(missedStrength("2026-12-11", "2026-12-10", skipped)).toEqual(["2026-12-08", "2026-12-10"]);
+    expect(missedStrength("2026-12-11", "2026-12-10", state(WS))).toEqual(["2026-12-08"]);
+    const r = applyStrengthEdit("2026-12-11", { kind: "bring", from: "2026-12-10" }, "2026-12-10", skipped);
+    expect(r.block).toBeNull();
+    expect(r.writes).toEqual([{ date: "2026-12-10", id: null }, { date: "2026-12-11", id: "C" }]);
+  });
+  it("offers the later days of the week after a skip, flagging warnings (17 Dec 2026)", () => {
+    // Thu 10 Dec: C skipped. Friday: no warning (C has no heavy leg work); Saturday is the long run (strength after it).
+    expect(strengthMoveTargets("2026-12-10", "2026-12-10", state(WS, {}, { "2026-12-10:strength": "skipped" }))).toEqual([
+      { date: "2026-12-11", warn: false },
+      { date: "2026-12-12", warn: true },
+      { date: "2026-12-13", warn: false },
+    ]);
+    // Tue 8 Dec: B skipped. Wed is next to Thursday's C (two days in a row); Fri is the day before the long run.
+    const tue = strengthMoveTargets("2026-12-08", "2026-12-08", state(WS, {}, { "2026-12-08:strength": "skipped" }));
+    expect(tue.map((x) => x.date)).toEqual(["2026-12-09", "2026-12-11", "2026-12-12", "2026-12-13"]);
+    expect(tue.find((x) => x.date === "2026-12-09")?.warn).toBe(true);
+    expect(tue.find((x) => x.date === "2026-12-11")?.warn).toBe(true);
+    // Nothing to offer unless it was skipped.
+    expect(strengthMoveTargets("2026-12-08", "2026-12-08", state(WS))).toEqual([]);
+    expect(strengthMoveTargets("2026-12-08", "2026-12-08", state(WS, {}, { "2026-12-08:strength": "done" }))).toEqual([]);
   });
   it("a session that was done is not missed", () => {
     expect(missedStrength("2026-12-11", "2026-12-11", state(WS, {}, { "2026-12-10:strength": "done" }))).toEqual(["2026-12-08"]);

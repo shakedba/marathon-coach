@@ -104,9 +104,12 @@ const sB = (date: string, plyo: boolean): Extra => ({
     "משקל: 2 החזרות האחרונות קשות אבל נקיות. מעלים משקל כשכל הסטים קלים. אחרי הריצה, לא לפני.",
   ),
 });
-const mobility = (date: string, light: boolean): Extra => ({
+/** `standalone`: a session moved to a day without a run (no "after the run"). */
+const mobility = (date: string, light: boolean, standalone = false): Extra => ({
   date, kind: "mobility", id: "MOB",
-  title: light ? t("Mobility (light, 5 min)", "גמישות (קלה, 5 דק')") : t("Mobility after the run (10 min)", "גמישות אחרי הריצה (10 דק')"),
+  title: light ? t("Mobility (light, 5 min)", "גמישות (קלה, 5 דק')")
+    : standalone ? t("Mobility (10 min)", "גמישות (10 דק')")
+    : t("Mobility after the run (10 min)", "גמישות אחרי הריצה (10 דק')"),
   minutes: light ? 5 : 10, rounds: 1, exercises: MOBILITY,
   note: t("Before runs: 3 min dynamic (leg swings, ankle circles). No long static stretches before quality runs.", "לפני ריצה: 3 דק' דינמי (הנפות רגל, סיבובי קרסול). בלי מתיחות סטטיות ארוכות לפני אימוני איכות."),
 });
@@ -186,27 +189,37 @@ export function strengthFor(date: string): Extra | null {
   return null;
 }
 
+const inRaceWeek = (date: string) => RACES.some((r) => {
+  const d = diffDays(r.date, date);
+  return d > 0 && d < 7;
+});
+
 /** Mobility after every run day; a light version in race week and on rest days in recovery. */
 export function mobilityFor(date: string, run: Workout): Extra | null {
   if (run.type === "race") return null;
-  const raceWeek = RACES.some((r) => {
-    const d = diffDays(r.date, date);
-    return d > 0 && d < 7;
-  });
   if (run.type === "rest") return date > HAIFA && date < TLV_BUILD ? mobility(date, true) : null;
-  return mobility(date, raceWeek);
+  return mobility(date, inRaceWeek(date));
 }
 
-export function extrasFor(date: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}): Extra[] {
+/** Day -> has a mobility session, set when the athlete moves a skipped one (mobility_overrides table; 17 Dec 2026). */
+export type MobilityOverrides = Record<string, boolean>;
+
+/** The mobility session on a day: a moved session (or its removal) wins over the schedule. */
+export function mobilityOn(date: string, run: Workout, mov: MobilityOverrides): Extra | null {
+  if (date in mov) return mov[date] && run.type !== "race" ? mobility(date, inRaceWeek(date), run.type === "rest") : null;
+  return mobilityFor(date, run);
+}
+
+export function extrasFor(date: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}): Extra[] {
   const run = planFor(date, overrides);
-  return [strengthOn(date, sov), mobilityFor(date, run)].filter((x): x is Extra => !!x);
+  return [strengthOn(date, sov), mobilityOn(date, run, mov)].filter((x): x is Extra => !!x);
 }
 
-export function extrasWeek(monday: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}): Record<string, Extra[]> {
+export function extrasWeek(monday: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}): Record<string, Extra[]> {
   const out: Record<string, Extra[]> = {};
   for (let i = 0; i < 7; i++) {
     const d = addDays(monday, i);
-    out[d] = extrasFor(d, overrides, sov);
+    out[d] = extrasFor(d, overrides, sov, mov);
   }
   return out;
 }

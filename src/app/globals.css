@@ -78,6 +78,7 @@ table.laps td, table.laps th { padding: 4px 6px; text-align: start; }
 a.dayrow { color: inherit; text-decoration: none; display: block; }
 .day-link { display: inline-block; margin-top: 4px; color: var(--accent); text-decoration: none; font-size: .9rem; }
 .edit-preview { border-color: var(--accent); }
+.move-offer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 ul.changes { margin: 8px 0; padding-inline-start: 18px; }
 ul.changes li { margin: 4px 0; }
 .banner.bad { color: var(--bad); }

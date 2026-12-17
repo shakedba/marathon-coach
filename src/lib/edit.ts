@@ -1,9 +1,19 @@
 /** Manual workout edits (move / easier / shorter / rest / easy run of N km). Pure: returns the new workouts, the caller saves them. */
 import { weekStart } from "./dates";
 import { checkEdit, easyVersion, rest, scaleWorkout, type EditCheck } from "./rebalance";
-import type { Text, Workout } from "./types";
+import type { SkipReason, Text, Workout } from "./types";
 
-export type EditOp = { kind: "easy" } | { kind: "short" } | { kind: "rest" } | { kind: "add"; km: number } | { kind: "move"; to: string };
+/**
+ * `move` swaps two days. `postpone` takes a skipped session to a later day of the same week: that day's own
+ * workout gives way, and the skipped day becomes rest (if it can still change).
+ */
+export type EditOp =
+  | { kind: "easy" }
+  | { kind: "short" }
+  | { kind: "rest" }
+  | { kind: "add"; km: number }
+  | { kind: "move"; to: string }
+  | { kind: "postpone"; to: string };
 
 const t = (en: string, he: string): Text => ({ en, he });
 const BY_YOU = t("Changed by you", "שונה על ידך");
@@ -16,10 +26,10 @@ export function parseOp(s: string | undefined | null): EditOp | null {
     const km = Number(add[1]);
     return km >= 4 && km <= 12 ? { kind: "add", km } : null;
   }
-  const mv = /^move-(\d{4}-\d{2}-\d{2})$/.exec(s);
-  return mv ? { kind: "move", to: mv[1] } : null;
+  const mv = /^(move|postpone)-(\d{4}-\d{2}-\d{2})$/.exec(s);
+  return mv ? { kind: mv[1] as "move" | "postpone", to: mv[2] } : null;
 }
-export const opKey = (op: EditOp) => (op.kind === "add" ? `add-${op.km}` : op.kind === "move" ? `move-${op.to}` : op.kind);
+export const opKey = (op: EditOp) => (op.kind === "add" ? `add-${op.km}` : op.kind === "move" || op.kind === "postpone" ? `${op.kind}-${op.to}` : op.kind);
 
 export interface EditResult extends EditCheck {
   /** New workouts to store as overrides, with the reason to store. */
@@ -44,6 +54,7 @@ export function applyEdit(week: Workout[], date: string, op: EditOp, today: stri
   const bad = (en: string, he: string): EditResult => ({ block: t(en, he), warnings: [], writes: [], after: week });
   if (i < 0) return bad("Day not in this week.", "היום לא בשבוע הזה.");
   const w = week[i];
+  if (op.kind === "postpone") return postpone(week, w, op.to, today);
   if (!availableOps(w).includes(op.kind)) return bad("That change isn't possible for this day.", "השינוי הזה לא אפשרי ליום הזה.");
   const after = [...week];
   const writes: EditResult["writes"] = [];
@@ -84,6 +95,49 @@ export function applyEdit(week: Workout[], date: string, op: EditOp, today: stri
     }
   }
   return { ...checkEdit(week, after, changed, today), writes, after };
+}
+
+/** A skipped session to a later day: the session replaces that day's workout; the skipped day turns to rest. */
+function postpone(week: Workout[], w: Workout, to: string, today: string): EditResult {
+  const from = w.date;
+  const bad = (en: string, he: string): EditResult => ({ block: t(en, he), warnings: [], writes: [], after: week });
+  if (w.type === "rest" || w.type === "race") return bad("Nothing to move on this day.", "אין מה להעביר ביום הזה.");
+  if (to <= from || weekStart(to) !== weekStart(from)) {
+    return bad("A skipped session moves to a later day in the same week (Mon-Sun).", "אימון שדילגת עליו עובר ליום מאוחר יותר באותו שבוע (ב'-א').");
+  }
+  if (week.find((x) => x.date === to)?.type === "race") return bad("Race day can't be changed.", "אי אפשר לשנות את יום המרוץ.");
+  const keep = (n: Text | undefined, lang: keyof Text) => (n ? ` ${n[lang]}` : "");
+  const moved: Workout = {
+    ...w,
+    date: to,
+    // "Moved from <date>" first: the rebalance rules read it to see that a session was already moved once.
+    notes: t(`Moved from ${from} by you.${keep(w.notes, "en")}`, `הוזז מ-${from} על ידך.${keep(w.notes, "he")}`),
+  };
+  const emptied = rest(from, t(`Moved to ${to}`, `הועבר ל-${to}`));
+  const after = week.map((x) => (x.date === to ? moved : x.date === from ? emptied : x));
+  // A past day keeps what it was (it can't change); the checks still see it empty, since the session left it.
+  const writes: EditResult["writes"] = from >= today ? [{ w: emptied, reason: `postpone:${to}` }] : [];
+  writes.push({ w: moved, reason: `postpone:${from}` });
+  const changed = from >= today ? [from, to] : [to];
+  return { ...checkEdit(week, after, changed, today, { from, to }), writes, after };
+}
+
+/** Skip reasons after which a session is never made up: the illness and niggle rules decide the rest of the week. */
+const NO_MAKE_UP: readonly SkipReason[] = ["ill", "fever", "niggle"];
+
+/**
+ * Later days this week a skipped session can be moved to (offered right after the skip), each with whether its
+ * preview carries a warning. None after ill / fever / niggle, for a day that was run, or once the session was moved.
+ */
+export function postponeTargets(week: Workout[], from: string, reason: SkipReason | undefined, today: string, ran = false): { date: string; warn: boolean }[] {
+  const w = week.find((x) => x.date === from);
+  if (!w || ran || !reason || NO_MAKE_UP.includes(reason) || w.type === "rest" || w.type === "race") return [];
+  if (week.some((x) => x.notes?.en.startsWith(`Moved from ${from}`))) return [];
+  return week
+    .filter((x) => x.date > from && x.date >= today && x.type !== "race")
+    .map((x) => ({ date: x.date, r: applyEdit(week, from, { kind: "postpone", to: x.date }, today) }))
+    .filter((x) => !x.r.block)
+    .map((x) => ({ date: x.date, warn: x.r.warnings.length > 0 }));
 }
 
 /** Days a workout can move to: same week, today or later, not the day itself, not race day. */

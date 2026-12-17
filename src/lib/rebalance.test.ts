@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { planFor, planWeek, HAIFA_PLAN } from "./plan";
 import { matchWeek, proposeRebalance, weekKm } from "./rebalance";
 import type { Activity } from "./types";
-import { applyEdit, parseOp } from "./edit";
+import { applyEdit, parseOp, postponeTargets } from "./edit";
 import { ORIG_TAPER as O } from "./test-fixtures";
 import { isHard } from "./rebalance";
 
@@ -188,6 +188,89 @@ describe("manual edits (checkEdit / applyEdit)", () => {
     expect(parseOp("add-20")).toBeNull();
     expect(parseOp("move-2026-11-03")).toEqual({ kind: "move", to: "2026-11-03" });
     expect(parseOp("move-x")).toBeNull();
+    expect(parseOp("postpone-2026-12-18")).toEqual({ kind: "postpone", to: "2026-12-18" });
+    expect(parseOp("postpone-2026-12")).toBeNull();
     expect(parseOp("drop table")).toBeNull();
+  });
+});
+
+// 17 Dec 2026 (athlete): after a skip, offer to move the session to the next day or another day.
+describe("postponing a skipped session (applyEdit postpone / postponeTargets)", () => {
+  const WK = "2026-12-14"; // Mon 8 easy, Tue tempo, Wed 6 recovery, Thu 10 easy + strides, Fri rest, Sat 20 long (4 @ MP), Sun rest
+  const THU = "2026-12-17";
+  const pp = (from: string, to: string, today: string, ov = {}) => applyEdit(planWeek(WK, ov), from, { kind: "postpone", to }, today);
+  const en = (r: { warnings: { en: string }[] }) => r.warnings.map((w) => w.en).join(" | ");
+
+  it("moves the session to the next day, the skipped day turns to rest, and the week never grows", () => {
+    const week = planWeek(WK, {});
+    const r = pp(THU, "2026-12-18", THU);
+    expect(r.block).toBeNull();
+    expect(r.writes.map((x) => [x.w.date, x.w.type, x.reason])).toEqual([
+      [THU, "rest", "postpone:2026-12-18"],
+      ["2026-12-18", "easy", "postpone:2026-12-17"],
+    ]);
+    const moved = r.writes[1].w;
+    expect(moved).toMatchObject({ km: week[3].km, title: week[3].title, steps: week[3].steps });
+    expect(moved.notes?.en.startsWith(`Moved from ${THU} by you.`)).toBe(true);
+    expect(moved.notes?.en).toContain(week[3].notes!.en); // the workout's own cues stay
+    expect(weekKm(r.after)).toBeLessThanOrEqual(weekKm(week));
+    // Friday was the rest day before Saturday's long run.
+    expect(en(r)).toMatch(/18\/12 was the rest day before 20 km/);
+  });
+
+  it("warns when the target day's own run is dropped, louder for a key session", () => {
+    const tue = "2026-12-15";
+    expect(en(pp(tue, "2026-12-16", tue))).toMatch(/6 km recovery \(16\/12\) is dropped/);
+    expect(en(pp(THU, "2026-12-19", THU))).toMatch(/drops a key session \(20 km/);
+  });
+
+  it("a day already past keeps what it was: only the target day is written", () => {
+    const r = pp("2026-12-16", THU, THU);
+    expect(r.block).toBeNull();
+    expect(r.writes.map((x) => [x.w.date, x.w.type, x.reason])).toEqual([[THU, "easy", "postpone:2026-12-16"]]);
+    expect(r.after.find((w) => w.date === "2026-12-16")?.type).toBe("rest");
+    expect(weekKm(r.after)).toBeLessThan(weekKm(planWeek(WK, {})));
+  });
+
+  it("blocks earlier or past days, other weeks, rest days and race week", () => {
+    expect(pp(THU, "2026-12-16", "2026-12-15").block?.en).toMatch(/later day in the same week/);
+    expect(pp("2026-12-14", "2026-12-16", THU).block?.en).toMatch(/Past/);
+    expect(applyEdit(planWeek("2026-12-21", {}), "2026-12-26", { kind: "postpone", to: "2026-12-28" }, "2026-12-26").block?.en).toMatch(/same week/);
+    expect(pp("2026-12-18", "2026-12-19", "2026-12-18").block?.en).toMatch(/Nothing to move/);
+    expect(applyEdit(planWeek(W18, O), "2026-11-16", { kind: "postpone", to: "2026-11-17" }, "2026-11-16").block?.en).toMatch(/Race week/);
+  });
+
+  it("taper and a session that was already moved get a warning", () => {
+    const tue = "2026-11-10";
+    expect(en(applyEdit(planWeek("2026-11-09", O), tue, { kind: "postpone", to: "2026-11-11" }, tue))).toMatch(/Taper: a missed session/);
+    const first = pp(THU, "2026-12-18", THU);
+    const ov = Object.fromEntries(first.writes.map((x) => [x.w.date, x.w]));
+    expect(en(pp("2026-12-18", "2026-12-20", "2026-12-18", ov))).toMatch(/already moved once/);
+  });
+
+  it("offers the later days of the week, flagging the ones with a warning", () => {
+    const week = planWeek(WK, {});
+    expect(postponeTargets(week, THU, "time", THU)).toEqual([
+      { date: "2026-12-18", warn: true }, // rest day before the long run
+      { date: "2026-12-19", warn: true }, // drops the long run
+      { date: "2026-12-20", warn: false },
+    ]);
+    expect(postponeTargets(week, "2026-12-16", "rain", THU).map((x) => x.date)).toEqual([THU, "2026-12-18", "2026-12-19", "2026-12-20"]);
+  });
+
+  it("offers nothing after ill / fever / niggle, for a run that happened, or once the session was moved", () => {
+    const week = planWeek(WK, {});
+    for (const r of ["ill", "fever", "niggle"] as const) expect(postponeTargets(week, THU, r, THU)).toEqual([]);
+    expect(postponeTargets(week, THU, "time", THU, true)).toEqual([]);
+    expect(postponeTargets(week, THU, undefined, THU)).toEqual([]);
+    expect(postponeTargets(week, "2026-12-20", "time", "2026-12-20")).toEqual([]); // Sunday: no later day this week
+    const r = pp("2026-12-16", THU, THU);
+    const moved = planWeek(WK, Object.fromEntries(r.writes.map((x) => [x.w.date, x.w])));
+    expect(postponeTargets(moved, "2026-12-16", "time", THU)).toEqual([]);
+    // A key session the rebalance proposal already moved is not offered again either.
+    const p = proposeRebalance(week, "2026-12-15", "time", "2026-12-15");
+    const accepted = planWeek(WK, Object.fromEntries(p.changes.map((c) => [c.date, c.to])));
+    expect(p.changes.length).toBe(1);
+    expect(postponeTargets(accepted, "2026-12-15", "time", "2026-12-15")).toEqual([]);
   });
 });

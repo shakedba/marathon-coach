@@ -19,7 +19,7 @@ export function EditStrength({ date, today, lang, op, state }: {
   if (op) {
     const r = applyStrengthEdit(date, op, today, state);
     return (
-      <div className="card edit-preview">
+      <div className="card edit-preview" id="strength-preview">
         <b>{he ? "תצוגה מקדימה: אימון כוח" : "Preview: strength"}</b>
         {r.writes.length > 0 && (
           <ul className="changes">

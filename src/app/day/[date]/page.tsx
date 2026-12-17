@@ -3,8 +3,10 @@ import { notFound } from "next/navigation";
 import { ClearStatus, DayActions } from "@/components/DayActions";
 import { EditDay, RevertDay } from "@/components/EditDay";
 import { EditStrength } from "@/components/EditStrength";
-import { parseStrengthOp } from "@/lib/strength-edit";
-import { parseOp } from "@/lib/edit";
+import { parseStrengthOp, strengthMoveTargets } from "@/lib/strength-edit";
+import { parseOp, postponeTargets } from "@/lib/edit";
+import { mobilityMoveTargets } from "@/lib/mobility-move";
+import { MobilityMoveOffer, MoveOffer } from "@/components/MoveOffer";
 import { AnalysisCard } from "@/components/AnalysisCard";
 import { analyzeRun, lapTargets, mainRun, RPE_SINCE } from "@/lib/analysis";
 import { ExtraCard } from "@/components/ExtraCard";
@@ -35,7 +37,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const he = lang === "he";
   if (!dbConfigured()) return <Setup />;
   const today = todayLocal();
-  const [{ days, overrides, strength, plan: week }, wellness, extraStatus, skips, history, edited] = await Promise.all([
+  const [{ days, overrides, strength, mobility, plan: week }, wellness, extraStatus, skips, history, edited] = await Promise.all([
     loadWeek(date, today),
     db.wellnessBetween(date, date),
     db.extraStatusesBetween(weekStart(date), addDays(weekStart(date), 6)),
@@ -45,7 +47,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   ]);
   const day = days.find((d) => d.date === date)!;
   const plan = day.plan;
-  const extras = extrasFor(date, overrides, strength);
+  const extras = extrasFor(date, overrides, strength, mobility);
   const caution = date >= today ? strengthCaution(skips, date) : null;
   const w = wellness[0];
   const prev = `/day/${addDays(date, -1)}`;
@@ -56,6 +58,10 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const canEdit = date >= today && plan.type !== "race" && day.activities.length === 0;
   const overridden = edited.has(date);
   const canAnswer = plan.type !== "rest" && !day.status && date <= today;
+  // Right after a skip: offer to move the session (run, strength, mobility) to the next day or another day.
+  const runMoves = day.status?.status === "skipped" && !op ? postponeTargets(week, date, day.status.reason, today, day.activities.length > 0) : [];
+  const strengthMoves = strengthMoveTargets(date, today, { week, sov: strength, status: extraStatus });
+  const mobilityMoves = mobilityMoveTargets(date, today, { week, mov: mobility, status: extraStatus });
 
   return (
     <SwipeNav prev={prev} next={next} rtl={he}>
@@ -75,7 +81,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
 
       <WorkoutCard w={plan} lang={lang} />
       {overridden && date >= today && !op && <RevertDay date={date} lang={lang} />}
-      {canEdit && !sop && <EditDay week={week} date={date} today={today} lang={lang} op={op} />}
+      {(canEdit || op?.kind === "postpone") && !sop && <EditDay week={week} date={date} today={today} lang={lang} op={op} />}
 
       {analysis && <AnalysisCard a={analysis} lang={lang} date={date} rpeMissing={rpeDay && !day.status?.feel && day.status?.status !== "skipped" && !canAnswer} />}
 
@@ -139,6 +145,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
           <b>{day.status.status === "done" ? `✓ ${t("done")}` : `✗ ${t("skipped")} · ${t(`reason_${day.status.reason ?? "time"}` as "reason_time")}`}</b>
           {day.status.feel ? <span className="muted"> · {rpeDay ? t("feel") : he ? "תחושה" : "Feel"}: {day.status.feel}/10</span> : null}
           {day.status.note && <p style={{ margin: "6px 0 0" }}>{day.status.note}</p>}
+          <MoveOffer from={date} targets={runMoves} today={today} lang={lang} href={(to) => `/day/${date}?edit=postpone-${to}#edit-preview`} />
           {date <= today && <ClearStatus date={date} lang={lang} skipped={day.status.status === "skipped"} />}
         </div>
       )}
@@ -146,7 +153,9 @@ export default async function DayPage({ params, searchParams }: { params: Promis
 
       <div id="extras" />
       {extras.map((x) => (
-        <ExtraCard key={x.kind} x={x} lang={lang} status={extraStatus[`${date}:${x.kind}`]} caution={caution} />
+        <ExtraCard key={x.kind} x={x} lang={lang} status={extraStatus[`${date}:${x.kind}`]} caution={caution} move={x.kind === "strength"
+          ? <MoveOffer from={date} targets={strengthMoves} today={today} lang={lang} href={(to) => `/day/${to}?sedit=bring-${date}#strength-preview`} />
+          : <MobilityMoveOffer from={date} {...mobilityMoves} today={today} lang={lang} />} />
       ))}
       {date >= today && !op && extraStatus[`${date}:strength`] !== "done" && (
         <EditStrength date={date} today={today} lang={lang} op={sop} state={{ week, sov: strength, status: extraStatus }} />
