@@ -10,6 +10,7 @@ import { garminClient, persistGarmin, pushWorkouts, syncAll } from "@/lib/sync";
 import { todayLocal, addDays } from "@/lib/dates";
 import { applyEdit, parseOp } from "@/lib/edit";
 import { applyStrengthEdit, parseStrengthOp } from "@/lib/strength-edit";
+import { applyMobilityMove } from "@/lib/mobility-move";
 import { checkWeek, parseChoice } from "@/lib/week-plan";
 import { isIsoDate } from "@/lib/dayview";
 import { getLang } from "@/lib/lang";
@@ -127,6 +128,8 @@ export async function editWorkout(form: FormData): Promise<{ ok: boolean; messag
   const r = applyEdit(week, date, op, todayLocal());
   if (r.block) return { ok: false, message: r.block[lang] };
   for (const x of r.writes) await db.setOverride(x.w, x.reason);
+  // Moving a skipped session answers the skip: the coach's pending suggestion for it is withdrawn.
+  if (op.kind === "postpone") await db.withdrawProposals(date);
   const pushed = await repushGarmin();
   revalidatePath("/", "layout");
   return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync." };
@@ -147,6 +150,22 @@ export async function editStrength(form: FormData): Promise<{ ok: boolean; messa
   const pushed = await repushGarmin();
   revalidatePath("/", "layout");
   return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync." };
+}
+
+/** Move a skipped mobility session to a later day without one (mobility stays in the app: nothing to send to the watch). */
+export async function moveMobility(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  const lang = await getLang();
+  const from = String(form.get("date") ?? "");
+  const to = String(form.get("to") ?? "");
+  if (!isIsoDate(from) || !isIsoDate(to)) return { ok: false };
+  const ws = weekStart(from);
+  const we = addDays(ws, 6);
+  const [overrides, mov, status] = await Promise.all([db.overridesBetween(ws, we), db.mobilityOverridesBetween(ws, we), db.extraStatusesBetween(ws, we)]);
+  const r = applyMobilityMove(from, to, todayLocal(), { week: planWeek(ws, overrides), mov, status });
+  if (r.block) return { ok: false, message: r.block[lang] };
+  for (const x of r.writes) await db.setMobilityOverride(x.date, x.on);
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
 
 /** Approve a week written in the app: same checks as the preview, then save and re-send to the watch. */
@@ -174,11 +193,11 @@ export async function revertDay(form: FormData): Promise<{ ok: boolean; message?
   const ov = await db.getOverride(date);
   if (!ov) return { ok: true };
   await db.deleteOverride(date);
-  // A swap is two rows pointing at each other: revert both, or the week would hold the same session twice.
-  const partner = /^swap:(\d{4}-\d{2}-\d{2})$/.exec(ov.reason)?.[1];
+  // A swap or a postpone is two rows pointing at each other: revert both, or the week would hold the same session twice.
+  const [, kind, partner] = /^(swap|postpone):(\d{4}-\d{2}-\d{2})$/.exec(ov.reason) ?? [];
   if (partner && partner >= todayLocal()) {
     const p = await db.getOverride(partner);
-    if (p?.reason === `swap:${date}`) await db.deleteOverride(partner);
+    if (p?.reason === `${kind}:${date}`) await db.deleteOverride(partner);
   }
   const pushed = await repushGarmin();
   revalidatePath("/", "layout");

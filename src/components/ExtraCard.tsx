@@ -7,7 +7,8 @@ import type { Lang, Text } from "@/lib/types";
 import { ActionForm, SubmitButton } from "./ActionForm";
 import { ExerciseHowTo } from "./ExerciseHowTo";
 
-export function ExtraCard({ x, lang, status, caution }: { x: Extra; lang: Lang; status?: "done" | "skipped"; caution?: Text | null }) {
+/** `move`: shown under a skipped session (the offer to move it to another day). */
+export function ExtraCard({ x, lang, status, caution, move }: { x: Extra; lang: Lang; status?: "done" | "skipped"; caution?: Text | null; move?: React.ReactNode }) {
   const t = tr(lang);
   const he = lang === "he";
   const alt = !status ? trxAlternative(x) : null;
@@ -61,6 +62,7 @@ export function ExtraCard({ x, lang, status, caution }: { x: Extra; lang: Lang; 
           </>
         )}
       </ActionForm>
+      {status === "skipped" && move}
     </div>
   );
 }

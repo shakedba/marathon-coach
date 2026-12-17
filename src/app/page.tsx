@@ -12,7 +12,7 @@ import { WeekStrip } from "@/components/WeekStrip";
 import { StepText } from "@/components/WorkoutCard";
 import { analyzeRun, mainRun, RPE_SINCE } from "@/lib/analysis";
 import * as db from "@/lib/db";
-import { dbConfigured, loadWeek } from "@/lib/data";
+import { dbConfigured, loadWeek, proposalMoves } from "@/lib/data";
 import { isIsoDate } from "@/lib/dayview";
 import { addDays, diffDays, fmtPace, todayLocal, weekday } from "@/lib/dates";
 import { extrasFor } from "@/lib/extras";
@@ -38,7 +38,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const past = sel < today;
   const href = (x: string) => (x === today ? "/" : `/?d=${x}`);
   const tomorrowDate = addDays(sel, 1);
-  const [{ days, plan: week, overrides, strength }, proposals, wellness, lastSync, extraStatus, pushes, garmin, tomorrowOv] = await Promise.all([
+  const [{ days, plan: week, overrides, strength, mobility }, proposals, wellness, lastSync, extraStatus, pushes, garmin, tomorrowOv] = await Promise.all([
     loadWeek(sel, today),
     db.pendingProposals(),
     db.wellnessBetween(sel, sel),
@@ -48,6 +48,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     db.kvGet<string>("garmin_tokens"),
     db.overridesBetween(tomorrowDate, tomorrowDate),
   ]);
+  const moves = await proposalMoves(proposals, today);
   // Coach insights are about "now": only on today's view.
   const insights = isToday ? await loadInsights(today).catch((e) => { console.error("insights failed", e); return []; }) : [];
   const day = days.find((x) => x.date === sel)!;
@@ -57,7 +58,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const rpeDay = sel >= RPE_SINCE;
   const analysis = run ? analyzeRun(plan, run, rpeDay ? day.status?.feel ?? null : undefined) : null;
   const unanswered = isToday ? days.filter((x) => x.state === "missed" && !x.status) : [];
-  const extras = extrasFor(sel, overrides, strength);
+  const extras = extrasFor(sel, overrides, strength, mobility);
   const race = RACES.find((r) => r.date >= today);
   const w = wellness[0];
   const flag = isToday && plan.type !== "rest" && !run ? readinessFlag(w) : null;
@@ -93,7 +94,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
       })()}
 
       {/* Things that need an answer come first, as one line each */}
-      <Proposals items={proposals} lang={lang} />
+      <Proposals items={proposals} lang={lang} today={today} moves={moves} />
       {unanswered.map((d) => (
         <Link key={d.date} href={`/day/${d.date}`} className="alert-row">
           ❓ {DOW[lang][weekday(d.date)]} · {pick(lang, d.plan.title)} - {he ? "מה קרה?" : "what happened?"} ›

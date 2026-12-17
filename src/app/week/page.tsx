@@ -4,7 +4,7 @@ import { DayActions } from "@/components/DayActions";
 import { Proposals } from "@/components/Proposals";
 import { Setup } from "@/components/Setup";
 import * as db from "@/lib/db";
-import { dbConfigured, loadWeek } from "@/lib/data";
+import { dbConfigured, loadWeek, proposalMoves } from "@/lib/data";
 import { addDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -23,12 +23,14 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const { w } = await searchParams;
   const ws = weekStart(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today);
   const writable = weekWritable(ws, today);
-  const [{ days, plan, overrides, strength }, proposals, extraStatus, lastSync, written] = await Promise.all([
+  const [{ days, plan, overrides, strength, mobility }, proposals, extraStatus, lastSync, written] = await Promise.all([
     loadWeek(ws, today), db.pendingProposals(), db.extraStatusesBetween(ws, addDays(ws, 6)),
     db.kvGet<{ at: string; errors: string[] }>("last_sync"),
     writable ? db.planWeekChoices(ws) : Promise.resolve(null),
   ]);
-  const extras = extrasWeek(ws, overrides, strength);
+  const extras = extrasWeek(ws, overrides, strength, mobility);
+  const weekProposals = proposals.filter((p) => p.proposal.weekStart === ws);
+  const moves = await proposalMoves(weekProposals, today);
   const actual = Math.round(days.reduce((s, d) => s + d.actualKm, 0) * 10) / 10;
 
   return (
@@ -49,7 +51,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
           <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : (lang === "he" ? "📝 כתיבת השבוע" : "📝 Write the week")}</Link>
         </div>
       )}
-      <Proposals items={proposals.filter((p) => p.proposal.weekStart === ws)} lang={lang} />
+      <Proposals items={weekProposals} lang={lang} today={today} moves={moves} />
       <div className="card">
         <table>
           <thead><tr><th></th><th>{t("planned")}</th><th>{t("actual")}</th><th></th></tr></thead>

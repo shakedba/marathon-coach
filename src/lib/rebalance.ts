@@ -195,12 +195,15 @@ export interface EditCheck {
 }
 
 /**
- * Safety rules for a change the athlete makes by hand (move / easier / shorter / rest / add).
+ * Safety rules for a change the athlete makes by hand (move / easier / shorter / rest / add / postpone).
  * Blocks: past days, race day, adding or moving anything in race week.
  * Warns: new back-to-back hard days, week up >10%, adding load in the taper, moving a session that was already moved,
  * removing a key session.
+ * Postponing a skipped session (`postpone`: from the skipped day to a later one; added 17 Dec 2026, athlete) warns when the
+ * target day's own run is dropped, when it was the rest day before a hard day or long run, and in the taper
+ * (rule 6: there, missed sessions are normally dropped).
  */
-export function checkEdit(before: Workout[], after: Workout[], changed: string[], today: string): EditCheck {
+export function checkEdit(before: Workout[], after: Workout[], changed: string[], today: string, postpone?: { from: string; to: string }): EditCheck {
   const warnings: Text[] = [];
   const at = (week: Workout[], d: string) => week.find((w) => w.date === d);
   const dm = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;
@@ -210,7 +213,7 @@ export function checkEdit(before: Workout[], after: Workout[], changed: string[]
   }
   const kmBefore = weekKm(before);
   const kmAfter = weekKm(after);
-  const isMove = changed.length > 1;
+  const isMove = changed.length > 1 || !!postpone;
   if (changed.some((d) => isRaceWeek(d)) && (isMove || kmAfter > kmBefore)) {
     return { block: t("Race week is locked: you can only make sessions easier, shorter or rest.", "שבוע המרוץ נעול: אפשר רק להקל, לקצר או לנוח."), warnings };
   }
@@ -226,8 +229,24 @@ export function checkEdit(before: Workout[], after: Workout[], changed: string[]
   if (kmAfter > kmBefore && changed.some((d) => isTaper(d))) {
     warnings.push(t("Taper: adding load now costs more than it gives.", "טייפר: להוסיף עומס עכשיו עולה יותר ממה שהוא נותן."));
   }
-  if (isMove && changed.some((d) => at(before, d)?.notes?.en.startsWith("Moved from"))) {
+  // A postponed session is the one that moves; the target day's own workout is replaced, not moved.
+  const movedDays = postpone ? [postpone.from] : changed;
+  if (isMove && movedDays.some((d) => at(before, d)?.notes?.en.startsWith("Moved from"))) {
     warnings.push(t("This session was already moved once.", "האימון הזה כבר הוזז פעם אחת."));
+  }
+  if (postpone) {
+    const { to } = postpone;
+    const gone = at(before, to);
+    if (gone && gone.type !== "rest") {
+      warnings.push(gone.key
+        ? t(`This drops a key session (${gone.title.en}).`, `זה מוריד אימון מפתח (${gone.title.he}).`)
+        : t(`${gone.title.en} (${dm(to)}) is dropped from the plan.`, `${gone.title.he} (${dm(to)}) יורד מהתוכנית.`));
+    }
+    const next = at(after, addDays(to, 1));
+    if (gone?.type === "rest" && next && isHard(next)) {
+      warnings.push(t(`${dm(to)} was the rest day before ${next.title.en}.`, `${dm(to)} היה יום המנוחה לפני ${next.title.he}.`));
+    }
+    if (isTaper(to)) warnings.push(t("Taper: a missed session is normally dropped, not made up.", "טייפר: אימון שהוחמץ בדרך כלל יורד, לא משלימים אותו."));
   }
   if (!isMove) {
     const b = at(before, changed[0]);

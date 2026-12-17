@@ -37,9 +37,23 @@ export interface StrengthEdit {
 
 const days = (ws: string) => Array.from({ length: 7 }, (_, i) => addDays(ws, i));
 
-/** Earlier days this week whose strength session was neither done nor already moved. */
+/** Earlier days this week whose strength session was neither done nor already moved (today's counts once skipped). */
 export function missedStrength(date: string, today: string, s: StrengthState): string[] {
-  return days(weekStart(date)).filter((d) => d < date && d < today && !!strengthOn(d, s.sov) && s.status[`${d}:strength`] !== "done");
+  const st = (d: string) => s.status[`${d}:strength`];
+  return days(weekStart(date)).filter((d) => d < date && (d < today || st(d) === "skipped") && !!strengthOn(d, s.sov) && st(d) !== "done");
+}
+
+/**
+ * Later days this week a skipped strength session can be moved to (offered right after the skip; 17 Dec 2026,
+ * athlete), each with whether its preview carries a warning.
+ */
+export function strengthMoveTargets(from: string, today: string, s: StrengthState): { date: string; warn: boolean }[] {
+  if (s.status[`${from}:strength`] !== "skipped" || !strengthOn(from, s.sov)) return [];
+  return days(weekStart(from))
+    .filter((d) => d > from && d >= today)
+    .map((d) => ({ date: d, r: applyStrengthEdit(d, { kind: "bring", from }, today, s) }))
+    .filter((x) => !x.r.block)
+    .map((x) => ({ date: x.date, warn: x.r.warnings.length > 0 }));
 }
 
 /** Sessions offered for a day without strength: this week's own sessions, else the phase default (A). */

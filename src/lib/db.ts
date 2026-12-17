@@ -178,7 +178,11 @@ export async function setStatus(s: DayStatus) {
 /** Undo a done/skipped mark; a pending proposal that this day's skip created is withdrawn too. */
 export async function clearStatus(date: string) {
   await q("DELETE FROM day_status WHERE date=$1", [date]);
-  await q("UPDATE proposals SET status='rejected' WHERE status='pending' AND payload->'trigger'->>'date' = $1", [date]);
+  await withdrawProposals(date);
+}
+/** Withdraw pending proposals that a skip on this day created (the athlete answered it another way). */
+export async function withdrawProposals(triggerDate: string) {
+  await q("UPDATE proposals SET status='rejected' WHERE status='pending' AND payload->'trigger'->>'date' = $1", [triggerDate]);
 }
 /** Set the effort rating only; keeps an existing status and note (a day with a run but no answer becomes "done"). */
 export async function setFeel(date: string, feel: number) {
@@ -234,6 +238,13 @@ export async function setStrengthOverride(date: string, session: string | null) 
 }
 export async function deleteStrengthOverride(date: string) {
   await q("DELETE FROM strength_overrides WHERE date=$1", [date]);
+}
+export async function mobilityOverridesBetween(from: string, to: string): Promise<Record<string, boolean>> {
+  const r = await q("SELECT date, has_session FROM mobility_overrides WHERE date BETWEEN $1 AND $2", [from, to]);
+  return Object.fromEntries(r.map((x) => [d(x.date), !!x.has_session]));
+}
+export async function setMobilityOverride(date: string, hasSession: boolean) {
+  await q("INSERT INTO mobility_overrides(date,has_session) VALUES($1,$2) ON CONFLICT(date) DO UPDATE SET has_session=EXCLUDED.has_session, created_at=now()", [date, hasSession]);
 }
 export async function recentSkips(from: string, to: string): Promise<{ date: string; reason?: string }[]> {
   const r = await q("SELECT date, reason FROM day_status WHERE status='skipped' AND date BETWEEN $1 AND $2", [from, to]);
@@ -316,7 +327,7 @@ export async function setTrxPushed(id: number, target: "garmin" | "strava", extI
 // ---------- privacy ----------
 /** Deletes every stored record (tokens, activities, health data, plan changes). */
 export async function deleteAllData() {
-  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "strength_overrides", "plan_weeks", "trx_log", "locks", "kv"]) {
+  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "strength_overrides", "mobility_overrides", "plan_weeks", "trx_log", "locks", "kv"]) {
     await q(`DELETE FROM ${t}`);
   }
 }
