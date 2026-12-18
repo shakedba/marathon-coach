@@ -4,14 +4,14 @@
  */
 import { addDays, weekStart } from "./dates";
 import { mobilityOn, type MobilityOverrides } from "./extras";
-import type { Text, Workout } from "./types";
+import type { ExtraStatus, Text, Workout } from "./types";
 
 export interface MobilityState {
   /** Monday-Sunday planned runs (with overrides). */
   week: Workout[];
   mov: MobilityOverrides;
   /** `${date}:mobility` -> done | skipped */
-  status: Record<string, "done" | "skipped">;
+  status: Record<string, ExtraStatus>;
 }
 
 const t = (en: string, he: string): Text => ({ en, he });

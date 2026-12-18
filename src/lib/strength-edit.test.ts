@@ -27,6 +27,10 @@ describe("applyStrengthEdit", () => {
     expect(r.block).toBeNull();
     expect(r.writes).toEqual([{ date: "2026-12-10", id: null }, { date: "2026-12-11", id: "C" }]);
   });
+  it("a session done in part counts as done: not missed, nothing to bring", () => {
+    const s = state(WS, {}, { "2026-12-08:strength": "partial", "2026-12-10:strength": "skipped" });
+    expect(missedStrength("2026-12-11", "2026-12-11", s)).toEqual(["2026-12-10"]);
+  });
   it("a session skipped today can go to a later day; one not answered yet can't", () => {
     const skipped = state(WS, {}, { "2026-12-10:strength": "skipped" });
     // Tuesday's B is past and was never done, so it stays on the list too.

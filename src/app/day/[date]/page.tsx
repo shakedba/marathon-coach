@@ -37,18 +37,22 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const he = lang === "he";
   if (!dbConfigured()) return <Setup />;
   const today = todayLocal();
-  const [{ days, overrides, strength, mobility, plan: week }, wellness, extraStatus, skips, history, edited] = await Promise.all([
+  const [{ days, overrides, strength, mobility, plan: week }, wellness, extraStatus, skips, history, edited, trxLogs] = await Promise.all([
     loadWeek(date, today),
     db.wellnessBetween(date, date),
     db.extraStatusesBetween(weekStart(date), addDays(weekStart(date), 6)),
     db.recentSkips(addDays(date, -3), date),
     db.activitiesBetween(addDays(date, -60), addDays(date, -1)),
     db.editedDatesBetween(date, date),
+    db.trxLogsBetween(addDays(date, -3), date).catch(() => []),
   ]);
   const day = days.find((d) => d.date === date)!;
   const plan = day.plan;
   const extras = extrasFor(date, overrides, strength, mobility);
-  const caution = date >= today ? strengthCaution(skips, date) : null;
+  // A TRX workout stopped for pain counts like a skipped run with a niggle.
+  const pain = trxLogs.filter((l) => l.stopped?.reason === "pain").map((l) => ({ date: l.date, reason: "niggle" }));
+  const caution = date >= today ? strengthCaution([...skips, ...pain], date) : null;
+  const trxLog = trxLogs.find((l) => l.date === date) ?? null;
   const w = wellness[0];
   const prev = `/day/${addDays(date, -1)}`;
   const next = `/day/${addDays(date, 1)}`;
@@ -153,11 +157,11 @@ export default async function DayPage({ params, searchParams }: { params: Promis
 
       <div id="extras" />
       {extras.map((x) => (
-        <ExtraCard key={x.kind} x={x} lang={lang} status={extraStatus[`${date}:${x.kind}`]} caution={caution} move={x.kind === "strength"
+        <ExtraCard key={x.kind} x={x} lang={lang} status={extraStatus[`${date}:${x.kind}`]} caution={caution} log={x.kind === "strength" ? trxLog : null} move={x.kind === "strength"
           ? <MoveOffer from={date} targets={strengthMoves} today={today} lang={lang} href={(to) => `/day/${to}?sedit=bring-${date}#strength-preview`} />
           : <MobilityMoveOffer from={date} {...mobilityMoves} today={today} lang={lang} />} />
       ))}
-      {date >= today && !op && extraStatus[`${date}:strength`] !== "done" && (
+      {date >= today && !op && extraStatus[`${date}:strength`] !== "done" && extraStatus[`${date}:strength`] !== "partial" && (
         <EditStrength date={date} today={today} lang={lang} op={sop} state={{ week, sov: strength, status: extraStatus }} />
       )}
 

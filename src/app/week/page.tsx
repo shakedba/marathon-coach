@@ -12,6 +12,7 @@ import { weekKm } from "@/lib/rebalance";
 import { extrasWeek } from "@/lib/extras";
 import { SwipeNav } from "@/components/SwipeNav";
 import { weekWritable } from "@/lib/week-plan";
+import { StatusMark } from "@/components/StatusMark";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +67,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
                     <div className="muted">
                       {extras[d.date].map((x) => {
                         const st = extraStatus[`${d.date}:${x.kind}`];
-                        return <span key={x.kind} style={{ marginInlineEnd: 8 }}>{x.kind === "strength" ? "💪" : "🧘"} {x.kind === "strength" ? `${pick(lang, x.title)} / TRX` : t("mobility")}{st === "done" ? " ✓" : st === "skipped" ? " ✗" : ""}</span>;
+                        return <span key={x.kind} style={{ marginInlineEnd: 8 }}>{x.kind === "strength" ? "💪" : "🧘"} <bdi dir={lang === "he" ? "rtl" : "ltr"}>{x.kind === "strength" ? pick(lang, x.title) : t("mobility")}</bdi><StatusMark status={st} lang={lang} /></span>;
                       })}
                     </div>
                   )}

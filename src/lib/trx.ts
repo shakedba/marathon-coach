@@ -384,6 +384,8 @@ export const TRX: Record<string, TrxExercise> = {
 export interface Session {
   id: "full" | "full-b" | "light" | "upper" | "custom";
   name: Text;
+  /** Short name for buttons, chips and titles. */
+  short: Text;
   sub: Text;
   exercises: string[];
   rounds: number;
@@ -401,6 +403,7 @@ export const SESSIONS: Session[] = [
   {
     id: "full",
     name: t("Full body A", "כל הגוף A"),
+    short: t("Full body A", "כל הגוף A"),
     sub: t("Legs, upper body and core. Build weeks, alternating with B.", "רגליים, פלג גוף עליון וליבה. שבועות בנייה, לסירוגין עם B."),
     exercises: ["squat", "row", "bulgarian", "chest-press", "hamstring-curl", "y-fly", "single-leg-squat", "plank", "situp", "knee-tuck", "side-plank"],
     rounds: 3,
@@ -408,6 +411,7 @@ export const SESSIONS: Session[] = [
   {
     id: "full-b",
     name: t("Full body B", "כל הגוף B"),
+    short: t("Full body B", "כל הגוף B"),
     sub: t("Lunges, running drive, arms and rotation. Build weeks, alternating with A.", "לאנג'ים, דחיפת ריצה, ידיים וסיבובים. שבועות בנייה, לסירוגין עם A."),
     exercises: ["lunge", "row", "sprinter-start", "triceps", "hamstring-curl", "torso-rotation", "mountain-climber", "pike", "situp", "knee-tuck", "side-plank"],
     rounds: 3,
@@ -415,6 +419,7 @@ export const SESSIONS: Session[] = [
   {
     id: "light",
     name: t("Light", "קל"),
+    short: t("Light", "קל"),
     sub: t("Recovery, cutback and taper weeks.", "שבועות התאוששות, הורדה וטייפר."),
     exercises: ["squat", "row", "hamstring-curl", "chest-press", "plank", "situp", "knee-tuck", "side-plank"],
     rounds: 2,
@@ -422,6 +427,7 @@ export const SESSIONS: Session[] = [
   {
     id: "upper",
     name: t("Upper body + core, light legs", "פלג גוף עליון + ליבה, רגליים קלות"),
+    short: t("Upper + core", "עליון + ליבה"),
     sub: t("Legs light only: the day before a long run or with a leg niggle.", "רגליים בקלות בלבד: יום לפני ריצה ארוכה או עם כאב ברגל."),
     exercises: ["squat", "row", "chest-press", "lunge", "triceps", "y-fly", "torso-rotation", "plank", "situp", "knee-tuck", "side-plank"],
     rounds: 2,
@@ -436,6 +442,7 @@ export function customSession(ids: unknown, rounds = 2): Session {
   return {
     id: "custom",
     name: t("My workout", "האימון שלי"),
+    short: t("My workout", "האימון שלי"),
     sub: t("Pick exercises from the library and set the order.", "בוחרים תרגילים מהספרייה וקובעים את הסדר."),
     // The always-on exercises are added at the end if missing; their place can still be changed.
     exercises: list.length ? [...new Set([...list, ...ALWAYS])] : [],
@@ -517,11 +524,11 @@ export function adviceFor(date: string): Advice {
   if (phase === "Cutback" || phase === "Taper") return { session: "light", perWeek: 1, rounds: 2, why: t(`${phase} week: once, light.`, `שבוע ${week!.phase.he}: פעם אחת, קל.`) };
   if (phase === "Race") return { session: null, perWeek: 0, rounds: 0, why: t("Race week: rest.", "שבוע המרוץ: מנוחה.") };
   if (phase === "Return") return { session: "full", perWeek: 2, rounds: 2, why: t("Back to training: full body, 2 rounds.", "חזרה לאימונים: כל הגוף, 2 סבבים.") };
-  if (week) return { session: "full", perWeek: 2, rounds: 3, why: t(`${week.phase.en} week: full body twice (A and B alternate by week), after easy runs.`, `שבוע ${week.phase.he}: כל הגוף פעמיים (A ו-B לסירוגין לפי שבוע), אחרי ריצות קלות.`) };
+  if (week) return { session: "full", perWeek: 2, rounds: 3, why: t(`${week.phase.en} week: Tuesday full body (A and B alternate by week), Thursday upper body + core, 1 round.`, `שבוע ${week.phase.he}: ביום ג' כל הגוף (A ו-B לסירוגין לפי שבוע), ביום ה' עליון + ליבה, סבב אחד.`) };
   return { session: "full", perWeek: 2, rounds: 2, why: t("Twice a week after easy runs.", "פעמיים בשבוע אחרי ריצות קלות.") };
 }
 
-// ---------- TRX as an alternative to a planned strength session (approved 27 Nov 2026) ----------
+// ---------- TRX for a planned strength session (alternative 27 Nov 2026; the default from 18 Dec 2026) ----------
 
 export interface TrxAlt {
   session: Session["id"];
@@ -529,13 +536,14 @@ export interface TrxAlt {
 }
 
 /**
- * The TRX workout that can replace a planned strength session (same day, same dose class):
+ * The TRX workout for a planned strength session (same day, same dose class):
  * A (bodyweight) -> light, C (core & hips, legs light only) -> upper body + core with light legs,
  * B (dumbbells) -> full body A or B, alternating by week (2 rounds in cutback / taper weeks).
+ * 18 Dec 2026 (athlete): TRX is the default, and C gets 1 round (~12 min) so Thursday stays light.
  */
 export function trxAlternative(x: Pick<Extra, "kind" | "id" | "date" | "rounds">): TrxAlt | null {
   if (x.kind !== "strength") return null;
-  if (x.id === "C") return { session: "upper", rounds: 2 };
+  if (x.id === "C") return { session: "upper", rounds: 1 };
   if (x.id === "A" || x.id === "A1") return { session: "light", rounds: x.id === "A1" ? 1 : 2 };
   const a = adviceFor(x.date);
   return { session: fullFor(x.date), rounds: a.session === "light" ? 2 : a.rounds || 3 };
@@ -554,9 +562,45 @@ export const trxHref = (date: string, alt: TrxAlt) => `/trx?s=${alt.session}&r=$
 export const WORK_STEPS = [30, 35, 40, 45, 50] as const;
 const SESSION_IDS = new Set(["full", "full-b", "light", "upper", "custom"]);
 
+export const STOP_REASONS = ["time", "tired", "pain"] as const;
+export type StopReason = (typeof STOP_REASONS)[number];
+export const STOP_REASON_LABEL: Record<StopReason, Text> = {
+  time: t("Time", "זמן"),
+  tired: t("Tired", "עייפות"),
+  pain: t("Pain", "כאב"),
+};
+
+/** A workout ended early (18 Dec 2026): how far it got. `minutes` on the log is then the time actually done. */
+export interface TrxStop {
+  pct: number; // share of the work time done, 1-99
+  round: number; // the round it stopped in
+  plannedMinutes: number;
+  reason: StopReason | null;
+}
+
 export interface LoggedTrx {
   id?: number; date: string; session: string; exercises: number; rounds: number; work: number; rest: number; minutes: number; rpe: number | null;
   startLocal?: string | null; exIds?: string[] | null; garminId?: string | null; stravaId?: string | null;
+  stopped?: TrxStop | null;
+}
+
+/** How far a workout got when stopped at block `i` with `leftMs` left in it. */
+export function progressAt(blocks: Block[], i: number, leftMs: number): { pct: number; round: number; minutes: number; plannedMinutes: number } {
+  const totalWork = blocks.reduce((a, b) => a + (b.kind === "work" ? b.sec : 0), 0);
+  const cur = blocks[i];
+  const inCur = cur ? Math.max(0, Math.min(cur.sec, cur.sec - leftMs / 1000)) : 0;
+  const before = blocks.slice(0, i);
+  const work = before.reduce((a, b) => a + (b.kind === "work" ? b.sec : 0), 0) + (cur?.kind === "work" ? inCur : 0);
+  const elapsed = before.reduce((a, b) => a + b.sec, 0) + inCur;
+  // The round of the last work done (a round rest already belongs to the next round).
+  const lastWork = cur?.kind === "work" ? cur : [...before].reverse().find((b) => b.kind === "work");
+  const raw = totalWork ? (work / totalWork) * 100 : 0;
+  return {
+    pct: work <= 0 ? 0 : Math.min(99, Math.max(1, Math.round(raw))),
+    round: lastWork?.round ?? 1,
+    minutes: Math.max(1, Math.round(elapsed / 60)),
+    plannedMinutes: Math.max(1, Math.round(totalSec(blocks) / 60)),
+  };
 }
 
 /** Validates a finished-workout payload from the client. Dates can't be in the future or more than 2 weeks back. */
@@ -578,6 +622,14 @@ export function parseTrxLog(input: unknown, today: string): { log: LoggedTrx; ma
     const ids = [...new Set(o.exIds.filter((x): x is string => typeof x === "string" && x in TRX))].slice(0, 20);
     if (ids.length) log.exIds = ids;
   }
+  // Stopped early: how far it got (an invalid description rejects the whole log, so it isn't saved as complete).
+  if (o.stopped != null) {
+    const st = (typeof o.stopped === "object" ? o.stopped : {}) as Record<string, unknown>;
+    const pct = int(st.pct, 1, 99), round = int(st.round, 1, rounds), plannedMinutes = int(st.plannedMinutes, 1, 180);
+    const reason = st.reason == null ? null : (STOP_REASONS as readonly unknown[]).includes(st.reason) ? (st.reason as StopReason) : undefined;
+    if (!pct || !round || !plannedMinutes || reason === undefined || minutes > plannedMinutes) return null;
+    log.stopped = { pct, round, plannedMinutes, reason };
+  }
   return { log, markStrength: o.markStrength === true };
 }
 
@@ -597,7 +649,9 @@ export function suggestWork(logs: LoggedTrx[], currentWork: number, today: strin
     return { work: WORK_STEPS[i - 1], dir: "down", why: t(`Last workout felt very hard (${last.rpe}/10): go a step easier.`, `האימון האחרון הרגיש קשה מאוד (${last.rpe}/10): צעד אחד אחורה.`) };
   }
   const building = adviceFor(today).session === "full";
+  // A workout stopped early says nothing about the work time being easy (it still counts above when it was very hard).
   const easy = rated.slice(0, 2);
+  if (easy.some((l) => l.stopped)) return null;
   if (building && easy.length === 2 && easy.every((l) => l.rpe! <= 5 && l.work === currentWork) && i < WORK_STEPS.length - 1) {
     return { work: WORK_STEPS[i + 1], dir: "up", why: t(`Your last 2 workouts at ${currentWork} s felt easy: ready for ${WORK_STEPS[i + 1]} s.`, `2 האימונים האחרונים ב-${currentWork} שנ' הרגישו קלים: אפשר לעלות ל-${WORK_STEPS[i + 1]} שנ'.`) };
   }
@@ -629,8 +683,27 @@ export function trxActivity(l: LoggedTrx, startLocal: string, lang: Lang): Activ
   const lines = [
     he ? `${l.rounds} סבבים × ${l.exercises} תרגילים · ${l.work} שנ' עבודה / ${l.rest} שנ' מנוחה` : `${l.rounds} rounds × ${l.exercises} exercises · ${l.work}s work / ${l.rest}s rest`,
   ];
+  if (l.stopped) {
+    lines.push(he
+      ? `נעצר מוקדם: כ-${l.stopped.pct}% מהאימון (סבב ${l.stopped.round} מתוך ${l.rounds})${l.stopped.reason ? ` · ${STOP_REASON_LABEL[l.stopped.reason].he}` : ""}`
+      : `Stopped early: about ${l.stopped.pct}% of the workout (round ${l.stopped.round} of ${l.rounds})${l.stopped.reason ? ` · ${STOP_REASON_LABEL[l.stopped.reason].en.toLowerCase()}` : ""}`);
+  }
   if (l.rpe) lines.push(`RPE ${l.rpe}/10`);
   if (l.exIds?.length) lines.push(l.exIds.map((id) => pick(lang, TRX[id].name)).join(" · "));
   lines.push(he ? "נרשם ממאמן המרתון (בלי שעון)" : "Logged from Marathon Coach (no watch)");
   return { name, description: lines.join("\n"), startLocal, durationSec: l.minutes * 60 };
+}
+
+/** One line for the day card: what the logged workout was (or how far it got). */
+export function trxLogSummary(l: LoggedTrx, lang: Lang): string {
+  const he = lang === "he";
+  const s = SESSIONS.find((x) => x.id === l.session) ?? customSession([]);
+  const parts = l.stopped
+    ? [he
+      ? `נעצר אחרי ${l.minutes} מתוך ${l.stopped.plannedMinutes} דק' (סבב ${l.stopped.round}/${l.rounds})`
+      : `Stopped after ${l.minutes} of ${l.stopped.plannedMinutes} min (round ${l.stopped.round}/${l.rounds})`]
+    : [`TRX · ${pick(lang, s.short)} · ${l.minutes} ${he ? "דק'" : "min"}`];
+  if (l.rpe) parts.push(he ? `מאמץ ${l.rpe}/10` : `effort ${l.rpe}/10`);
+  if (l.stopped?.reason) parts.push(pick(lang, STOP_REASON_LABEL[l.stopped.reason]));
+  return parts.join(" · ");
 }

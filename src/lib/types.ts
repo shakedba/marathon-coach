@@ -112,3 +112,6 @@ export interface Proposal {
   changes: Change[];
   summary: Text;
 }
+
+/** Strength / mobility status for a day. "partial" (strength only, 18 Dec 2026): done in part, e.g. a TRX workout stopped early. */
+export type ExtraStatus = "done" | "skipped" | "partial";

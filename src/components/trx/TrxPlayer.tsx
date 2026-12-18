@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { logTrx } from "@/app/actions";
 import { pick } from "@/lib/i18n";
-import { ROUND_WORD, TRX, timeline, totalSec, type Block, type Session, type Settings } from "@/lib/trx";
+import { progressAt, ROUND_WORD, STOP_REASON_LABEL, STOP_REASONS, TRX, timeline, totalSec, type Block, type Session, type Settings, type StopReason } from "@/lib/trx";
 import type { Lang } from "@/lib/types";
 import { useToast } from "../Toast";
 import { ExerciseCard } from "./ExerciseCard";
@@ -40,6 +40,9 @@ export function clearProgress() {
   try { localStorage.removeItem(PROGRESS_KEY); } catch { /* ignore */ }
 }
 
+/** How far a workout got when it was ended early. */
+export type Stopped = ReturnType<typeof progressAt>;
+
 /**
  * Interval timer. Time is kept as an end timestamp, so a locked phone or a
  * throttled tab doesn't make it drift. Beeps for the last 3 s, a voice cue
@@ -61,6 +64,11 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   const [mode, setMode] = useState<SoundMode>("voice");
   const endsAt = useRef(performance.now() + startMs);
   const lastBeep = useRef(0);
+  // Ending early (18 Dec 2026): a native modal asks to save, keep going or leave; `stopped` shows the end screen.
+  const dlg = useRef<HTMLDialogElement>(null);
+  const resumeAfter = useRef(false);
+  const [stopAt, setStopAt] = useState<Stopped | null>(null);
+  const [stopped, setStopped] = useState<Stopped | null>(null);
   const done = i >= blocks.length;
   const b: Block | undefined = blocks[i];
   const loud = mode !== "night";
@@ -182,6 +190,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   leftRef.current = left;
   useEffect(() => {
     if (done) { clearProgress(); return; }
+    if (stopped) return; // the end screen clears it once saved; until then a reload can still offer to save it
     const save = () => {
       const leftMs = paused ? leftRef.current : Math.max(0, endsAt.current - performance.now());
       const p: Progress = { session, settings, i, leftMs, savedAt: Date.now() };
@@ -191,7 +200,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
     const id = setInterval(save, 5000);
     document.addEventListener("visibilitychange", save);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", save); };
-  }, [i, paused, done, session, settings]);
+  }, [i, paused, done, stopped, session, settings]);
 
   const togglePause = () => {
     if (paused) endsAt.current = performance.now() + left;
@@ -202,10 +211,22 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
     setLeft((l) => l + s * 1000);
     lastBeep.current = 0;
   };
-  const exit = () => {
-    if (!window.confirm(he ? "לצאת מהאימון?" : "Leave the workout?")) return;
-    clearProgress();
-    onExit();
+  // ---- ending early ----
+  const askStop = () => {
+    const leftNow = paused ? left : Math.max(0, endsAt.current - performance.now());
+    resumeAfter.current = !paused;
+    if (!paused) { setLeft(leftNow); setPaused(true); }
+    setStopAt(progressAt(blocks, i, leftNow));
+    dlg.current?.showModal();
+  };
+  const onStopClose = () => {
+    const d = dlg.current;
+    if (!d) return;
+    const v = d.returnValue;
+    d.returnValue = ""; // Esc / back set no value: that means keep going
+    if (v === "save" && stopAt && stopAt.pct > 0) { setStopped(stopAt); return; }
+    if (v === "leave") { clearProgress(); onExit(); return; }
+    if (resumeAfter.current) { endsAt.current = performance.now() + left; setPaused(false); }
   };
 
   // ---- progress numbers ----
@@ -216,6 +237,9 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   const nextWork = blocks.slice(i + 1).find((x) => x.kind === "work");
   const modeLabel = mode === "voice" ? (he ? "🗣 קול" : "🗣 Voice") : mode === "beeps" ? (he ? "🔔 צפצופים" : "🔔 Beeps") : (he ? "🌙 שקט" : "🌙 Quiet");
 
+  if (stopped) {
+    return <Finished lang={lang} session={session} settings={settings} minutes={stopped.minutes} stopped={stopped} replaces={replaces} today={today} links={links} night={mode === "night"} onExit={() => { clearProgress(); onExit(); }} />;
+  }
   if (done || !b) {
     return <Finished lang={lang} session={session} settings={settings} minutes={Math.max(1, Math.round(total / 60))} replaces={replaces} today={today} links={links} night={mode === "night"} onExit={() => { clearProgress(); onExit(); }} />;
   }
@@ -223,6 +247,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   const isRest = b.kind !== "work";
   const roundDone = b.kind === "round-rest";
   const label =
+    paused ? (he ? "⏸ מושהה" : "⏸ Paused") :
     b.kind === "work" ? (he ? "עבודה" : "Work") :
     b.kind === "prep" ? (he ? "מתכוננים" : "Get ready") :
     b.kind === "switch" ? (he ? "מחליפים צד" : "Switch sides") :
@@ -235,7 +260,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
     <div className={`trx trx-play k-${b.kind}${paused ? " paused" : ""}${mode === "night" ? " night" : ""}`}>
       <div className="trx-bar" aria-hidden><span style={{ width: `${pct}%` }} /></div>
       <div className="spread trx-top">
-        <button className="link" onClick={exit}>{he ? "✕ יציאה" : "✕ Exit"}</button>
+        <button className="link" onClick={askStop}>{he ? "⏹ סיום" : "⏹ End"}</button>
         <RoundDots round={roundDone ? b.round - 1 : b.round} of={session.rounds} done={roundDone} he={he} />
         <button className="link trx-mode" onClick={cycleMode} aria-label={he ? `מצב שמע: ${modeLabel}` : `Sound mode: ${modeLabel}`}>{modeLabel}</button>
       </div>
@@ -276,10 +301,42 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
       {b.kind === "work" && !nextWork && <p className="muted" style={{ textAlign: "center" }}>{he ? "התרגיל האחרון!" : "Last one!"}</p>}
 
       <div className="trx-ctrl">
+        {paused && (
+          <button className="trx-end" onClick={askStop}>
+            ⏹ {progressAt(blocks, i, left).pct > 0 ? (he ? "לסיים כאן ולשמור את מה שעשיתי" : "End here and save what I did") : (he ? "לסיים את האימון" : "End the workout")}
+          </button>
+        )}
         <button onClick={() => go(i - 1)} disabled={i === 0} aria-label={he ? "הקודם" : "Previous"}>{he ? "⏭" : "⏮"}</button>
         <button className="primary" onClick={togglePause}>{paused ? (he ? "▶ המשך" : "▶ Resume") : (he ? "⏸ השהה" : "⏸ Pause")}</button>
         <button onClick={() => go(i + 1)} aria-label={he ? "הבא" : "Next"}>{he ? "⏮" : "⏭"}</button>
       </div>
+
+      <dialog ref={dlg} className="trx-dlg" aria-labelledby="trx-stop-title" onClose={onStopClose}>
+        <h1 id="trx-stop-title">{he ? "לסיים את האימון כאן?" : "End the workout here?"}</h1>
+        {stopAt && stopAt.pct > 0 ? (
+          <>
+            <p>
+              {he
+                ? <>עשית <b>{stopAt.minutes} מתוך {stopAt.plannedMinutes} דק'</b> · סבב {stopAt.round} מתוך {session.rounds}</>
+                : <>You did <b>{stopAt.minutes} of {stopAt.plannedMinutes} min</b> · round {stopAt.round} of {session.rounds}</>}
+            </p>
+            {replaces && (
+              <p className="muted">
+                {he
+                  ? `אימון הכוח ${replaces.today ? "של היום" : `של ${replaces.date.slice(8)}/${replaces.date.slice(5, 7)}`} יסומן "בוצע חלקית".`
+                  : `${replaces.today ? "Today's" : `The ${replaces.date}`} strength session will be marked partly done.`}
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="muted">{he ? "עוד לא התחלת תרגיל, אז אין מה לשמור." : "No exercise done yet, so there's nothing to save."}</p>
+        )}
+        <form method="dialog" className="trx-dlg-actions">
+          {stopAt && stopAt.pct > 0 && <button value="save" className="primary">{he ? "סיים ושמור" : "End and save"}</button>}
+          <button value="continue">{he ? "המשך באימון" : "Keep going"}</button>
+          <button value="leave" className="trx-dlg-leave">{he ? "צא בלי לשמור" : "Leave without saving"}</button>
+        </form>
+      </dialog>
     </div>
   );
 }
@@ -294,12 +351,18 @@ function RoundDots({ round, of, done, he }: { round: number; of: number; done: b
   );
 }
 
-/** End screen: rate the session (RPE 1-10) and save it to the log; marks the planned strength session it replaced. */
-function Finished({ lang, session, settings, minutes, replaces, today, links, night, onExit }: {
-  lang: Lang; session: Session; settings: Settings; minutes: number; replaces: Replaces | null; today: string; links: Links; night: boolean; onExit: () => void;
+/**
+ * End screen: rate the session (RPE 1-10) and save it to the log; marks the planned strength session it was for.
+ * `stopped`: ended early, saved with how far it got (and an optional reason) and marked partly done.
+ * `endedAt`: when it ended (a workout saved later from the "unfinished" card), default now.
+ */
+export function Finished({ lang, session, settings, minutes, stopped, endedAt, replaces, today, links, night, onExit }: {
+  lang: Lang; session: Session; settings: Settings; minutes: number; stopped?: Stopped | null; endedAt?: number;
+  replaces: Replaces | null; today: string; links: Links; night: boolean; onExit: () => void;
 }) {
-  // Local wall-clock start of the workout (now minus its length), as the device shows it.
-  const [startLocal] = useState(() => new Date(Date.now() - minutes * 60_000).toLocaleString("sv-SE").replace(" ", "T").slice(0, 19));
+  // Local wall-clock start of the workout (end minus its length), as the device shows it.
+  const [startLocal] = useState(() => new Date((endedAt ?? Date.now()) - minutes * 60_000).toLocaleString("sv-SE").replace(" ", "T").slice(0, 19));
+  const [reason, setReason] = useState<StopReason | null>(null);
   const [logId, setLogId] = useState<number | null>(null);
   const he = lang === "he";
   const toast = useToast();
@@ -312,30 +375,55 @@ function Finished({ lang, session, settings, minutes, replaces, today, links, ni
       date: replaces?.date ?? today, session: session.id, exercises: session.exercises.length, rounds: session.rounds,
       work: settings.work, rest: settings.rest, minutes, rpe, markStrength: !!replaces,
       startLocal, exIds: session.exercises,
+      stopped: stopped ? { pct: stopped.pct, round: stopped.round, plannedMinutes: stopped.plannedMinutes, reason } : undefined,
     }).catch(() => ({ ok: false as const, id: undefined }));
     setBusy(null);
     if (!r.ok) { toast("error", he ? "לא נשמר. נסה שוב." : "Not saved. Try again."); return; }
     setSaved(true);
     if (r.id) setLogId(r.id);
     clearProgress();
-    toast("success", replaces ? (he ? `נשמר, ו"${replaces.title}" סומן כבוצע` : `Saved, "${replaces.title}" marked done`) : (he ? "האימון נשמר ביומן" : "Workout saved"));
+    const marked = stopped ? (he ? "סומן כבוצע חלקית" : "marked partly done") : (he ? "סומן כבוצע" : "marked done");
+    toast("success", replaces ? (he ? `נשמר, ו"\u2067${replaces.title}\u2069" ${marked}` : `Saved, "\u2066${replaces.title}\u2069" ${marked}`) : (he ? "האימון נשמר ביומן" : "Workout saved"));
   };
   return (
     <div className={`trx trx-play done${night ? " night" : ""}`}>
-      <div className="trx-big">🎉</div>
-      <h1>{he ? "סיימת!" : "Done!"}</h1>
-      <p>{he ? `${session.rounds} סבבים, ${session.exercises.length} תרגילים, ${minutes} דקות.` : `${session.rounds} rounds, ${session.exercises.length} exercises, ${minutes} min.`}</p>
+      {stopped ? (
+        <>
+          <div className="trx-big" aria-hidden>◐</div>
+          <h1>{he ? "עצרת באמצע. גם זה נחשב." : "Stopped early. It still counts."}</h1>
+          <p>{he ? `סבב ${stopped.round} מתוך ${session.rounds} · ${stopped.minutes} מתוך ${stopped.plannedMinutes} דק'` : `Round ${stopped.round} of ${session.rounds} · ${stopped.minutes} of ${stopped.plannedMinutes} min`}</p>
+        </>
+      ) : (
+        <>
+          <div className="trx-big">🎉</div>
+          <h1>{he ? "סיימת!" : "Done!"}</h1>
+          <p>{he ? `${session.rounds} סבבים, ${session.exercises.length} תרגילים, ${minutes} דקות.` : `${session.rounds} rounds, ${session.exercises.length} exercises, ${minutes} min.`}</p>
+        </>
+      )}
       {!saved ? (
         <div className="card trx-rpe">
+          {stopped && (
+            <>
+              <b>{he ? "למה עצרת? " : "Why did you stop? "}<span className="muted">{he ? "(לא חובה)" : "(optional)"}</span></b>
+              <div className="trx-reasons" role="group" aria-label={he ? "למה עצרת" : "Why you stopped"}>
+                {STOP_REASONS.map((r) => (
+                  <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(reason === r ? null : r)}>{pick(lang, STOP_REASON_LABEL[r])}</button>
+                ))}
+              </div>
+              {reason === "pain" && <p className="muted" style={{ margin: "0 0 10px" }}>{he ? "באימון הכוח הבא בימים הקרובים יוצע לשמור את הרגליים בחוץ." : "The next strength session in the coming days will suggest keeping the legs out."}</p>}
+            </>
+          )}
           <b>{he ? "כמה קשה היה?" : "How hard was it?"}</b>
-          <p className="muted" style={{ margin: "2px 0 8px" }}>{he ? "1 קל מאוד · 5 בינוני · 10 מקסימלי. משמש להתאמת זמן העבודה באימון הבא." : "1 very easy · 5 moderate · 10 max. Used to tune the work time next time."}</p>
-          <div className="chips" role="group" aria-label={he ? "דירוג מאמץ" : "Effort rating"}>
+          <p className="muted" style={{ margin: "2px 0 8px" }}>{he ? "1 קל מאוד · 5 בינוני · 10 מקסימלי. לחיצה על מספר שומרת, והדירוג מכוונן את זמן העבודה באימון הבא." : "1 very easy · 5 moderate · 10 max. Tapping a number saves; it tunes the work time next time."}</p>
+          <div className="chips five" role="group" aria-label={he ? "דירוג מאמץ" : "Effort rating"}>
             {Array.from({ length: 10 }, (_, k) => k + 1).map((n) => (
               <button key={n} disabled={busy !== null} aria-busy={busy === n || undefined} onClick={() => save(n)}>{n}</button>
             ))}
           </div>
           <button className="link" disabled={busy !== null} onClick={() => save(null)} style={{ marginTop: 6 }}>
-            {replaces ? (he ? `שמור בלי דירוג וסמן "${replaces.title}" כבוצע` : `Save without rating, mark "${replaces.title}" done`) : (he ? "שמור בלי דירוג" : "Save without rating")}
+            {replaces
+              ? (he ? `שמור בלי דירוג · יסומן "${stopped ? "בוצע חלקית" : "בוצע"}"` : `Save without rating · marked "${stopped ? "partly done" : "done"}"`)
+              : (he ? "שמור בלי דירוג" : "Save without rating")}
           </button>
         </div>
       ) : (
@@ -344,7 +432,7 @@ function Finished({ lang, session, settings, minutes, replaces, today, links, ni
           {logId && (links.garmin || links.strava !== "none") && (
             <div className="card" style={{ textAlign: "start", maxWidth: 460, margin: "0 auto 12px" }}>
               <TrxPush lang={lang} links={links} defaultStart={startLocal}
-                log={{ id: logId, date: replaces?.date ?? today, session: session.id, exercises: session.exercises.length, rounds: session.rounds, work: settings.work, rest: settings.rest, minutes, rpe: null, startLocal: (replaces?.date ?? today) === startLocal.slice(0, 10) ? startLocal : null }} />
+                log={{ id: logId, date: replaces?.date ?? today, session: session.id, exercises: session.exercises.length, rounds: session.rounds, work: settings.work, rest: settings.rest, minutes, rpe: null, startLocal: (replaces?.date ?? today) === startLocal.slice(0, 10) ? startLocal : null, stopped: stopped ? { pct: stopped.pct, round: stopped.round, plannedMinutes: stopped.plannedMinutes, reason } : null }} />
             </div>
           )}
         </>

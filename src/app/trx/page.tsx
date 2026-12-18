@@ -1,6 +1,6 @@
 import { TrxApp } from "@/components/trx/TrxApp";
-import { todayLocal } from "@/lib/dates";
-import { strengthOn } from "@/lib/extras";
+import { addDays, todayLocal, weekStart } from "@/lib/dates";
+import { asTrx, PLYO_MINUTES, strengthOn } from "@/lib/extras";
 import { pick } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import * as db from "@/lib/db";
@@ -15,9 +15,16 @@ export default async function TrxPage({ searchParams }: { searchParams: Promise<
   const q = await searchParams;
   const today = todayLocal();
   const d = typeof q.d === "string" && DATE.test(q.d) ? q.d : today;
-  const sov = await db.strengthOverridesBetween(d, d).catch(() => ({}));
+  const ws = weekStart(d);
+  const sov = await db.strengthOverridesBetween(ws, addDays(ws, 6)).catch(() => ({}));
   const planned = strengthOn(d, sov);
+  // The week's planned strength days, as the day cards show them (TRX by default).
+  const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i)).flatMap((date) => {
+    const x = strengthOn(date, sov);
+    return x ? [{ date, title: pick(lang, asTrx(x).title), minutes: asTrx(x).minutes }] : [];
+  });
   const alt = planned ? trxAlternative(planned) : null;
+  const shown = planned ? asTrx(planned) : null; // what the day card shows (TRX default)
   const s = typeof q.s === "string" && sessionById(q.s) ? q.s : alt?.session;
   const r = Number(q.r);
   // Account data is a bonus: the timer works even if the database is unreachable.
@@ -33,8 +40,12 @@ export default async function TrxPage({ searchParams }: { searchParams: Promise<
     <TrxApp
       lang={lang}
       advice={adviceFor(d)}
+      week={week}
       initial={s ? { session: s as Exclude<Session["id"], "custom">, rounds: r >= 1 && r <= 3 ? r : alt?.rounds ?? 2 } : null}
-      replaces={planned ? { date: d, title: pick(lang, planned.title), today: d === today } : null}
+      replaces={shown ? {
+        date: d, title: pick(lang, shown.title), today: d === today,
+        pre: shown.pre ? `${shown.pre.map((e) => `${pick(lang, e.name)} ${pick(lang, e.dose)}`).join(" · ")} (${PLYO_MINUTES} ${lang === "he" ? "דק'" : "min"})` : null,
+      } : null}
       today={today}
       account={{ custom, logs }}
       links={links}

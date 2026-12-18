@@ -4,7 +4,7 @@ import * as db from "./db";
 import { addDays, todayLocal } from "./dates";
 import { Garmin, type GarminTokens } from "./garmin/client";
 import { mapActivity, mapLaps, mapWellness, toGarminStrength, toGarminWorkout } from "./garmin/mappers";
-import { strengthOn } from "./extras";
+import { asTrx, strengthOn } from "./extras";
 import { isRaceDay, planFor } from "./plan";
 import { mapStrava, Strava, type StravaActivity, type StravaTokens } from "./strava/client";
 import type { Activity } from "./types";
@@ -136,7 +136,7 @@ export async function pushWorkouts(g: Garmin, days = 7) {
     if (prev) await g.deleteWorkout(prev.workoutId);
     out.push({ date, action: prev ? "updated" : "created" });
   }
-  // Strength sessions go to the calendar too (mobility stays in the app).
+  // Strength sessions go to the calendar too, as the TRX default (18 Dec 2026); mobility stays in the app.
   const [extraPushed, sov] = await Promise.all([db.extraPushesBetween(today, end), db.strengthOverridesBetween(today, end)]);
   for (let i = 0; i < days; i++) {
     const date = addDays(today, i);
@@ -150,7 +150,7 @@ export async function pushWorkouts(g: Garmin, days = 7) {
       }
       continue;
     }
-    const gw = toGarminStrength(x);
+    const gw = toGarminStrength(asTrx(x));
     const h = hash(gw);
     if (prev?.hash === h) continue;
     const created = await g.createWorkout(gw);

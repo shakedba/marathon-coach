@@ -2,7 +2,7 @@
 import { addDays, weekStart } from "./dates";
 import { nearRace, STRENGTH_IDS, strengthOn, strengthSession, type Extra, type StrengthOverrides } from "./extras";
 import { isHard } from "./rebalance";
-import type { Text, Workout } from "./types";
+import type { ExtraStatus, Text, Workout } from "./types";
 
 export type StrengthOp = { kind: "add"; id: string } | { kind: "remove" } | { kind: "bring"; from: string };
 
@@ -22,8 +22,8 @@ export interface StrengthState {
   /** Monday-Sunday planned runs (with overrides). */
   week: Workout[];
   sov: StrengthOverrides;
-  /** `${date}:strength` -> done | skipped */
-  status: Record<string, "done" | "skipped">;
+  /** `${date}:strength` -> done | skipped | partial */
+  status: Record<string, ExtraStatus>;
 }
 
 export interface StrengthEdit {
@@ -37,10 +37,13 @@ export interface StrengthEdit {
 
 const days = (ws: string) => Array.from({ length: 7 }, (_, i) => addDays(ws, i));
 
-/** Earlier days this week whose strength session was neither done nor already moved (today's counts once skipped). */
+/**
+ * Earlier days this week whose strength session was neither done nor already moved (today's counts once skipped).
+ * A partly done session counts as done: the rest isn't made up.
+ */
 export function missedStrength(date: string, today: string, s: StrengthState): string[] {
   const st = (d: string) => s.status[`${d}:strength`];
-  return days(weekStart(date)).filter((d) => d < date && (d < today || st(d) === "skipped") && !!strengthOn(d, s.sov) && st(d) !== "done");
+  return days(weekStart(date)).filter((d) => d < date && (d < today || st(d) === "skipped") && !!strengthOn(d, s.sov) && st(d) !== "done" && st(d) !== "partial");
 }
 
 /**

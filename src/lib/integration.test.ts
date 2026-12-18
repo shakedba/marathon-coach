@@ -71,6 +71,13 @@ d("integration (postgres)", () => {
     expect(await db.setTrxPushed(id, "garmin", "222")).toBe(false); // sent once, first id kept
     expect(await db.setTrxPushed(id, "strava", "12345678901234567890")).toBe(true);
     expect(await db.getTrxLog(id)).toMatchObject({ garminId: "111", stravaId: "12345678901234567890" });
+    // A workout stopped early keeps where it stopped; finished ones have none.
+    const stopped = { pct: 33, round: 2, plannedMinutes: 39, reason: "pain" as const };
+    const sid = await db.addTrxLog({ date: "2026-12-29", session: "full-b", exercises: 10, rounds: 3, work: 40, rest: 20, minutes: 14, rpe: 7, stopped });
+    expect((await db.getTrxLog(sid))?.stopped).toEqual(stopped);
+    expect((await db.getTrxLog(id))?.stopped).toBeNull();
+    const between = await db.trxLogsBetween("2026-12-24", "2026-12-29");
+    expect(between.map((x) => [x.date, x.stopped?.reason ?? null])).toEqual([["2026-12-29", "pain"], ["2026-12-25", null], ["2026-12-24", null]]);
     await db.deleteAllData();
     expect(await db.recentTrxLogs(5)).toEqual([]);
   });
@@ -160,6 +167,9 @@ d("integration (postgres)", () => {
     await db.setExtraStatus("2026-11-03", "strength", "done");
     await db.setExtraStatus("2026-11-03", "mobility", "skipped");
     expect(await db.extraStatusesBetween("2026-11-03", "2026-11-03")).toEqual({ "2026-11-03:strength": "done", "2026-11-03:mobility": "skipped" });
+    await db.setExtraStatus("2026-11-04", "strength", "partial");
+    expect((await db.extraStatusesBetween("2026-11-04", "2026-11-04"))["2026-11-04:strength"]).toBe("partial");
+    await db.setExtraStatus("2026-11-04", "strength", null);
     await db.setExtraStatus("2026-11-03", "mobility", null);
     expect(Object.keys(await db.extraStatusesBetween("2026-11-03", "2026-11-03"))).toEqual(["2026-11-03:strength"]);
     const pushed = await db.extraPushesBetween("2026-11-04", "2026-11-10");
