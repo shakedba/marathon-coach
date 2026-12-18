@@ -1,7 +1,9 @@
 /**
  * Strength & mobility program (approved 1 Nov 2026).
  * Equipment: dumbbells, pull-up bar, TRX straps. No mini band (27 Nov 2026): clamshell is done without one,
- * the band monster walk became a side-lying leg raise. TRX is an alternative to any strength session (trx.ts).
+ * the band monster walk became a side-lying leg raise.
+ * TRX is the default for every planned strength session from 18 Dec 2026 (athlete; `asTrx`, mapping in trx.ts):
+ * the schedule below still decides the days and the dose class, and its session stays as the alternative.
  *
  * Phase 1 (to Haifa): low dose, bodyweight only (squats/lunges OK per athlete, 1 Nov; no added weight in the taper).
  * Phase 2 (recovery): habit, still light.
@@ -10,6 +12,7 @@
  */
 import { addDays, diffDays, weekStart, weekday } from "./dates";
 import { planFor, RACES } from "./plan";
+import { DEFAULTS, sessionById, sideWork, timeline, totalSec, TRX, trxAlternative, trxHref, type TrxAlt } from "./trx";
 import type { Text, Workout } from "./types";
 
 export type ExtraKind = "strength" | "mobility";
@@ -30,6 +33,11 @@ export interface Extra {
   rounds: number;
   exercises: Exercise[];
   note?: Text;
+  /** Done once before the main part (plyometrics before a TRX workout). */
+  pre?: Exercise[];
+  /** Set on a TRX default (`asTrx`): the TRX workout, its timer link, and the planned session it stands for. */
+  trx?: TrxAlt & { href: string; work: number; rest: number };
+  classic?: Extra;
 }
 
 const t = (en: string, he: string): Text => ({ en, he });
@@ -70,7 +78,7 @@ const B_EXERCISES: Exercise[] = [
   ex("copenhagen", "Copenhagen plank (short lever)", "Copenhagen plank (גרסה קצרה)", "3 × 20 s each side", "3 × 20 שנ' לכל צד"),
 ];
 
-const PLYO: Exercise[] = [
+export const PLYO: Exercise[] = [
   ex("pogo", "Pogo hops", "קפיצות קרסול (pogo)", "2 × 20", "2 × 20"),
   ex("a-skip", "A-skips", "סקיפים", "2 × 20 m", "2 × 20 מ'"),
 ];
@@ -149,6 +157,41 @@ export function strengthSession(date: string, id: string): Extra | null {
   }
 }
 
+export const PLYO_MINUTES = 5;
+const TRX_NOTE = t("After the run, not before. Finish feeling you could do more.", "אחרי הריצה, לא לפני. לסיים בתחושה שיכולת עוד.");
+
+/**
+ * The TRX workout shown for a planned strength session (the default from 18 Dec 2026, athlete).
+ * Same day and dose class as the planned session, which stays reachable as `classic`. Doses use the timer defaults.
+ * Plyometrics (B+P days) are kept as a short part before the TRX.
+ */
+export function asTrx(x: Extra): Extra {
+  const alt = x.kind === "strength" ? trxAlternative(x) : null;
+  const s = alt ? sessionById(alt.session) : undefined;
+  if (!alt || !s) return x;
+  const set = { ...DEFAULTS, rounds: alt.rounds };
+  const pre = x.id === "B+P" ? PLYO : undefined;
+  const rounds = alt.rounds === 1 ? t("1 round", "סבב אחד") : t(`${alt.rounds} rounds`, `${alt.rounds} סבבים`);
+  return {
+    date: x.date, kind: "strength", id: x.id,
+    title: t(`TRX · ${s.short.en} (${rounds.en})`, `TRX · ${s.short.he} (${rounds.he})`),
+    minutes: Math.round(totalSec(timeline({ ...s, rounds: alt.rounds }, set)) / 60) + (pre ? PLYO_MINUTES : 0),
+    rounds: alt.rounds,
+    exercises: s.exercises.map((id) => {
+      const e = TRX[id];
+      const sec = e.perSide ? sideWork(set.work) : set.work;
+      return {
+        id, name: e.name,
+        dose: e.perSide ? t(`${sec} s each side`, `${sec} שנ' לכל צד`) : e.hold ? t(`${sec} s hold`, `${sec} שנ' החזקה`) : t(`${sec} s`, `${sec} שנ'`),
+      };
+    }),
+    note: TRX_NOTE,
+    pre,
+    trx: { ...alt, href: trxHref(x.date, alt), work: set.work, rest: set.rest },
+    classic: x,
+  };
+}
+
 /** Day -> session id (null = removed), set by the athlete in the app (strength_overrides table). */
 export type StrengthOverrides = Record<string, string | null>;
 
@@ -210,9 +253,11 @@ export function mobilityOn(date: string, run: Workout, mov: MobilityOverrides): 
   return mobilityFor(date, run);
 }
 
+/** What a day shows: the strength session as TRX (the planned one inside as `classic`) and mobility. */
 export function extrasFor(date: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}): Extra[] {
   const run = planFor(date, overrides);
-  return [strengthOn(date, sov), mobilityOn(date, run, mov)].filter((x): x is Extra => !!x);
+  const strength = strengthOn(date, sov);
+  return [strength && asTrx(strength), mobilityOn(date, run, mov)].filter((x): x is Extra => !!x);
 }
 
 export function extrasWeek(monday: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}): Record<string, Extra[]> {
@@ -224,14 +269,20 @@ export function extrasWeek(monday: string, overrides: Record<string, Workout>, s
   return out;
 }
 
-/** Show a caution on strength when the athlete reported illness/fever/niggle in the last 3 days. */
-export function strengthCaution(recentSkips: { date: string; reason?: string }[], today: string): Text | null {
+/** A caution on strength; `legs` = keep the legs out (offer the upper body + core TRX). */
+export type Caution = Text & { legs?: boolean };
+
+/**
+ * Show a caution on strength when the athlete reported illness/fever/niggle in the last 3 days
+ * (a skipped run's reason, or "pain" when a TRX workout was stopped, passed in as a niggle).
+ */
+export function strengthCaution(recentSkips: { date: string; reason?: string | null }[], today: string): Caution | null {
   const r = recentSkips.filter((s) => diffDays(today, s.date) <= 3 && diffDays(today, s.date) >= 0);
   if (r.some((s) => s.reason === "fever" || s.reason === "ill")) {
     return t("You reported being ill recently: skip strength until 24h symptom-free.", "דיווחת על מחלה לאחרונה: לדלג על הכוח עד 24 שעות בלי תסמינים.");
   }
   if (r.some((s) => s.reason === "niggle")) {
-    return t("You reported a niggle: core and upper body only, no leg exercises.", "דיווחת על כאב: רק ליבה ופלג גוף עליון, בלי תרגילי רגליים.");
+    return { ...t("You reported a niggle: core and upper body only, no leg exercises.", "דיווחת על כאב: רק ליבה ופלג גוף עליון, בלי תרגילי רגליים."), legs: true };
   }
   return null;
 }

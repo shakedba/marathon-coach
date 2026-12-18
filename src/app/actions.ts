@@ -94,13 +94,13 @@ export async function deleteEverything(form: FormData): Promise<{ ok: boolean; m
   return { ok: true };
 }
 
-/** Strength / mobility: done, skipped, or cleared. */
+/** Strength / mobility: done, skipped, partly done (strength only), or cleared. */
 export async function markExtra(form: FormData) {
   const date = dateParam(form);
   const kind = String(form.get("kind"));
   if (kind !== "strength" && kind !== "mobility") throw new Error("bad kind");
   const v = String(form.get("status"));
-  await db.setExtraStatus(date, kind, v === "done" || v === "skipped" ? v : null);
+  await db.setExtraStatus(date, kind, v === "done" || v === "skipped" || (v === "partial" && kind === "strength") ? v : null);
   revalidatePath("/", "layout");
 }
 
@@ -218,13 +218,16 @@ export async function rateEffort(form: FormData): Promise<{ ok: boolean; message
 
 // ---------- TRX ----------
 
-/** Save a finished TRX workout (with optional session RPE); optionally marks the planned strength session it replaced as done. */
+/**
+ * Save a TRX workout (with optional session RPE); optionally marks the planned strength session it was for:
+ * done, or partly done when it was stopped early.
+ */
 export async function logTrx(input: unknown): Promise<{ ok: boolean; id?: number }> {
   const { parseTrxLog } = await import("@/lib/trx");
   const v = parseTrxLog(input, todayLocal());
   if (!v) return { ok: false };
   const id = await db.addTrxLog(v.log);
-  if (v.markStrength) await db.setExtraStatus(v.log.date, "strength", "done");
+  if (v.markStrength) await db.setExtraStatus(v.log.date, "strength", v.log.stopped ? "partial" : "done");
   revalidatePath("/", "layout");
   return { ok: true, id };
 }

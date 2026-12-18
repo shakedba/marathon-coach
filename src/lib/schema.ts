@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS garmin_pushes (
 CREATE TABLE IF NOT EXISTS extra_status (
   date date NOT NULL,
   kind text NOT NULL,                  -- strength | mobility
-  status text NOT NULL,                -- done | skipped
+  status text NOT NULL,                -- done | skipped | partial (strength only)
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (date, kind)
 );
@@ -108,6 +108,8 @@ ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS start_local text;
 ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS ex_ids jsonb;
 ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS garmin_id text;
 ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS strava_id text;
+-- Stopped early (18 Dec 2026): {pct, round, plannedMinutes, reason}; null = finished. minutes is then the time actually done.
+ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS stopped jsonb;
 
 -- Garmin load (derived numbers only, no raw payloads)
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS training_load double precision;

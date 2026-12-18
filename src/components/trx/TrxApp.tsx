@@ -3,12 +3,14 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pick } from "@/lib/i18n";
 import { saveTrxCustom } from "@/app/actions";
-import { ALWAYS, DEFAULTS, SESSIONS, TRX, WORK_STEPS, customSession, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
+import { ALWAYS, DEFAULTS, SESSIONS, TRX, WORK_STEPS, customSession, progressAt, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
+import { weekday } from "@/lib/dates";
+import { DOW } from "@/lib/i18n";
 import type { Lang, Text } from "@/lib/types";
 import { TrxFigure } from "./TrxFigure";
 import { ExerciseCard } from "./ExerciseCard";
 import { TrxPush, type Links } from "./TrxPush";
-import { TrxPlayer, clearProgress, loadProgress, unlockAudio, type Progress } from "./TrxPlayer";
+import { Finished, TrxPlayer, clearProgress, loadProgress, unlockAudio, type Progress, type Stopped } from "./TrxPlayer";
 
 const KEY = "mc-trx-settings";
 const CUSTOM_KEY = "mc-trx-custom";
@@ -18,12 +20,17 @@ const AREA: Record<string, Text> = {
   core: { en: "Core", he: "ליבה" },
 };
 
-type View = { v: "home" } | { v: "ex"; id: string } | { v: "play"; session: Session; settings: Settings; resume?: { i: number; leftMs: number } };
+type View =
+  | { v: "home" }
+  | { v: "ex"; id: string }
+  | { v: "play"; session: Session; settings: Settings; resume?: { i: number; leftMs: number } }
+  | { v: "finish"; session: Session; settings: Settings; stopped: Stopped; endedAt: number };
 
-export interface Replaces { date: string; title: string; today: boolean }
+/** The planned strength session this workout is for (TRX is the default from 18 Dec 2026); `pre`: done before it. */
+export interface Replaces { date: string; title: string; today: boolean; pre?: string | null }
 
-export function TrxApp({ lang, advice, initial, replaces, today, account, links }: {
-  lang: Lang; advice: Advice; initial: { session: Session["id"]; rounds: number } | null; replaces: Replaces | null;
+export function TrxApp({ lang, advice, week, initial, replaces, today, account, links }: {
+  lang: Lang; advice: Advice; week: { date: string; title: string; minutes: number }[]; initial: { session: Session["id"]; rounds: number } | null; replaces: Replaces | null;
   today: string; account: { custom: string[] | null; logs: LoggedTrx[] }; links: Links;
 }) {
   const [openPush, setOpenPush] = useState<number | null>(null);
@@ -65,10 +72,17 @@ export function TrxApp({ lang, advice, initial, replaces, today, account, links 
 
   const session = sessionId === "custom" ? customSession(custom, set.rounds) : SESSIONS.find((s) => s.id === sessionId)!;
   const minutes = useMemo(() => Math.round(totalSec(timeline(session, set)) / 60), [session, set]);
+  // How far an unfinished workout got (it can be saved as partly done instead of resumed).
+  const pausedAt = useMemo(() => (paused ? progressAt(timeline(paused.session, paused.settings), paused.i, paused.leftMs) : null), [paused]);
 
   if (view.v === "play") {
     return <TrxPlayer lang={lang} session={view.session} settings={view.settings} resume={view.resume} replaces={replaces} today={today} links={links}
       onExit={() => { setPausedRun(null); setView({ v: "home" }); }} />;
+  }
+
+  if (view.v === "finish") {
+    return <Finished lang={lang} session={view.session} settings={view.settings} minutes={view.stopped.minutes} stopped={view.stopped} endedAt={view.endedAt}
+      replaces={replaces} today={today} links={links} night={false} onExit={() => { clearProgress(); setPausedRun(null); setView({ v: "home" }); }} />;
   }
 
   if (view.v === "ex") {
@@ -99,6 +113,9 @@ export function TrxApp({ lang, advice, initial, replaces, today, account, links 
           </p>
           <div className="row">
             <button className="primary" onClick={() => { unlockAudio(); setView({ v: "play", session: paused.session, settings: paused.settings, resume: { i: paused.i, leftMs: paused.leftMs } }); }}>▶ {he ? "המשך מאיפה שעצרתי" : "Resume"}</button>
+            {pausedAt && pausedAt.pct > 0 && (
+              <button onClick={() => setView({ v: "finish", session: paused.session, settings: paused.settings, stopped: pausedAt, endedAt: paused.savedAt })}>{he ? "שמור מה שעשיתי" : "Save what I did"}</button>
+            )}
             <button onClick={() => { clearProgress(); setPausedRun(null); }}>{he ? "בטל" : "Discard"}</button>
           </div>
         </div>
@@ -106,35 +123,54 @@ export function TrxApp({ lang, advice, initial, replaces, today, account, links 
 
       {replaces && (
         <div className="card trx-replaces">
-          <b>{he ? "במקום: " : "Instead of: "}{replaces.title}</b>
-          <p className="muted" style={{ margin: "4px 0 0" }}>
-            {replaces.today ? (he ? "האימון של היום. " : "Today's session. ") : (he ? `האימון של ${replaces.date.slice(8)}/${replaces.date.slice(5, 7)}. ` : `Session of ${replaces.date}. `)}
-            {he ? "בסוף האימון אפשר לסמן אותו כבוצע." : "Mark it done at the end."}
-          </p>
+          <div className="muted">
+            {replaces.today
+              ? (he ? "אימון הכוח של היום" : "Today's strength")
+              : (he ? `אימון הכוח של ${DOW[lang][weekday(replaces.date)]} ${replaces.date.slice(8)}/${replaces.date.slice(5, 7)}` : `Strength on ${DOW[lang][weekday(replaces.date)]} ${replaces.date}`)}
+          </div>
+          <b><bdi dir={he ? "rtl" : "ltr"}>{replaces.title}</bdi></b>
+          {replaces.pre && <p style={{ margin: "4px 0 0" }}><b>{he ? "לפני ה-TRX: " : "Before the TRX: "}</b>{replaces.pre}</p>}
+          <p className="muted" style={{ margin: "4px 0 0" }}>{he ? "בסוף האימון הוא יסומן כבוצע (או כבוצע חלקית, אם תעצור באמצע)." : "At the end it's marked done (or partly done, if you stop early)."}</p>
         </div>
       )}
       <div className="card">
         <b>{he ? "השבוע" : "This week"}</b>
-        <p style={{ margin: "4px 0 0" }}>
-          {advice.session
-            ? (he ? `${advice.perWeek === 1 ? "פעם אחת" : `${advice.perWeek} פעמים`}: ${L(SESSIONS.find((s) => s.id === advice.session)!.name)}, ${advice.rounds} סבבים.` : `${advice.perWeek}× ${L(SESSIONS.find((s) => s.id === advice.session)!.name)}, ${advice.rounds} rounds.`)
-            : (he ? "בלי TRX השבוע." : "No TRX this week.")}
-        </p>
-        <p className="muted" style={{ margin: "4px 0 0" }}>{L(advice.why)}</p>
-        <p className="muted" style={{ margin: "4px 0 0" }}>
-          {he ? "במקום אימון הכוח שבתוכנית (לא בנוסף). לסיים בתחושה שיכולת עוד." : "Instead of the planned strength session, not on top of it. Finish feeling you could do more."}
-        </p>
+        {week.length ? (
+          <>
+            {/* The plan itself, so this card never disagrees with the day cards. */}
+            <ul className="trx-week">
+              {week.map((w) => (
+                <li key={w.date}>
+                  <span className="muted">{DOW[lang][weekday(w.date)]} {w.date.slice(8)}/{w.date.slice(5, 7)}</span>{" "}
+                  <bdi dir={he ? "rtl" : "ltr"}>{w.title}</bdi> · {w.minutes} {he ? "דק'" : "min"}
+                </li>
+              ))}
+            </ul>
+            <p className="muted" style={{ margin: "4px 0 0" }}>
+              {he ? "זה אימון הכוח שבתוכנית, לא תוספת לו. לסיים בתחושה שיכולת עוד." : "This is the planned strength session, not an extra. Finish feeling you could do more."}
+            </p>
+          </>
+        ) : (
+          <>
+            <p style={{ margin: "4px 0 0" }}>
+              {advice.session
+                ? (he ? `${advice.perWeek === 1 ? "פעם אחת" : `${advice.perWeek} פעמים`}: ${L(SESSIONS.find((s) => s.id === advice.session)!.name)}, ${advice.rounds} סבבים.` : `${advice.perWeek}× ${L(SESSIONS.find((s) => s.id === advice.session)!.name)}, ${advice.rounds} rounds.`)
+                : (he ? "בלי TRX השבוע." : "No TRX this week.")}
+            </p>
+            <p className="muted" style={{ margin: "4px 0 0" }}>{L(advice.why)}</p>
+          </>
+        )}
       </div>
 
       <h2>{he ? "אימון" : "Workout"}</h2>
       <div className="trx-seg" role="radiogroup" aria-label={he ? "סוג אימון" : "Session"}>
         {[...SESSIONS, customSession(custom)].map((s) => (
           <button key={s.id} role="radio" aria-checked={s.id === sessionId} className={s.id === sessionId ? "on" : ""} onClick={() => { setSessionId(s.id); update({ rounds: s.id === advice.session ? advice.rounds : s.rounds }); }}>
-            {L(s.name)}
+            {L(s.short)}
           </button>
         ))}
       </div>
-      <p className="muted">{L(session.sub)}</p>
+      <p className="muted"><b>{L(session.name)}.</b> {L(session.sub)}</p>
       {sessionId === "custom" && <CustomEditor lang={lang} ids={custom} onChange={saveCustom} onOpen={(id) => setView({ v: "ex", id })} />}
 
       <div className="card">
@@ -163,7 +199,7 @@ export function TrxApp({ lang, advice, initial, replaces, today, account, links 
               <li key={l.id ?? l.date + l.session + l.minutes}>
                 <div className="spread">
                   <span><bdi className="ltr">{l.date.slice(8)}/{l.date.slice(5, 7)}</bdi> · {L((SESSIONS.find((x) => x.id === l.session) ?? customSession([])).name)}</span>
-                  <span className="muted">{l.rounds}×{l.exercises} · {l.work}{he ? "ש'" : "s"} · {l.minutes} {he ? "דק'" : "min"}{l.rpe ? ` · RPE ${l.rpe}` : ""}</span>
+                  <span className="muted">{l.rounds}×{l.exercises} · {l.work}{he ? "ש'" : "s"} · {l.minutes} {he ? "דק'" : "min"}{l.rpe ? ` · RPE ${l.rpe}` : ""}{l.stopped ? (he ? ` · נעצר ב-${l.stopped.pct}%` : ` · stopped at ${l.stopped.pct}%`) : ""}</span>
                 </div>
                 <div className="spread" style={{ marginTop: 2 }}>
                   <span className="muted" style={{ fontSize: ".85rem" }}>

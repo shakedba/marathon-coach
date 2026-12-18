@@ -26,7 +26,7 @@ export function ExerciseCard({ id, lang, full, paused }: { id: string; lang: Lan
       <div className="trx-stage">
         <TrxFigure rig={e.rig} playing={playing} label={L(e.name)} />
         {e.rig.b && !paused && (
-          <button className="trx-pp" onClick={() => setUserPlay(!playing)}>{playing ? (he ? "⏸ עצור" : "⏸ Pause") : (he ? "▶ הפעל" : "▶ Play")}</button>
+          <button className="trx-pp" onClick={() => setUserPlay(!playing)}>{playing ? (he ? "⏸ השהה איור" : "⏸ Pause figure") : (he ? "▶ הפעל איור" : "▶ Play figure")}</button>
         )}
       </div>
       {e.hold && <p className="muted" style={{ margin: "4px 0" }}>{he ? "תרגיל החזקה: לא זזים, רק נושמים." : "Hold: stay still and breathe."}</p>}

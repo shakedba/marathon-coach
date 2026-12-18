@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { editStrength } from "@/app/actions";
 import { weekday } from "@/lib/dates";
-import { nearRace, strengthOn, strengthSession } from "@/lib/extras";
+import { asTrx, nearRace, strengthOn, strengthSession } from "@/lib/extras";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { addChoices, applyStrengthEdit, missedStrength, strengthOpKey, type StrengthOp, type StrengthState } from "@/lib/strength-edit";
 import type { Lang } from "@/lib/types";
@@ -29,8 +29,8 @@ export function EditStrength({ date, today, lang, op, state }: {
               return (
                 <li key={x.date}>
                   <span className="muted">{day(x.date)}:</span>{" "}
-                  <s className="muted">{before ? pick(lang, before.title) : he ? "בלי כוח" : "No strength"}</s> →{" "}
-                  <b>{after ? pick(lang, after.title) : he ? "בלי כוח" : "No strength"}</b>
+                  <s className="muted">{before ? pick(lang, asTrx(before).title) : he ? "בלי כוח" : "No strength"}</s> →{" "}
+                  <b>{after ? pick(lang, asTrx(after).title) : he ? "בלי כוח" : "No strength"}</b>
                 </li>
               );
             })}
@@ -73,7 +73,7 @@ export function EditStrength({ date, today, lang, op, state }: {
       {choices.length > 0 && (
         <div className="row" style={{ marginTop: 10 }}>
           <span className="muted">{he ? "להוסיף:" : "Add:"}</span>
-          {choices.map((id) => <Link key={id} className="btn" href={href({ kind: "add", id })} scroll={false}>{pick(lang, strengthSession(date, id)!.title)}</Link>)}
+          {choices.map((id) => <Link key={id} className="btn" href={href({ kind: "add", id })} scroll={false}>{pick(lang, asTrx(strengthSession(date, id)!).title)}</Link>)}
         </div>
       )}
       <p className="muted" style={{ marginBottom: 0 }}>{he ? "לפני שמירה תראה תצוגה מקדימה ואזהרות. אחרי שמירה האימון נשלח מחדש לשעון." : "You'll see a preview and warnings before saving. Saved changes are re-sent to the watch."}</p>

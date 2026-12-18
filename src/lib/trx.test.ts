@@ -243,3 +243,123 @@ describe("TRX log and progression", () => {
     expect(suggestWork([log("2026-12-24", 30, 9)], 30, "2026-12-26")).toBeNull(); // already at the bottom
   });
 });
+
+describe("TRX is the default strength workout (18 Dec 2026)", () => {
+  it("Tuesday B -> full body 3 rounds, Thursday C -> upper + core 1 round", async () => {
+    const { asTrx, strengthFor } = await import("./extras");
+    const tue = asTrx(strengthFor("2026-12-22")!);
+    expect(tue.trx).toMatchObject({ session: "full", rounds: 3, work: 40, rest: 20 });
+    expect(tue.title.he).toBe("TRX · כל הגוף A (3 סבבים)");
+    expect(tue.minutes).toBe(39);
+    expect(tue.classic?.id).toBe("B"); // the classic session stays one tap away
+    const thu = asTrx(strengthFor("2026-12-24")!);
+    expect(thu.trx).toMatchObject({ session: "upper", rounds: 1 });
+    expect(thu.title.he).toBe("TRX · עליון + ליבה (סבב אחד)");
+    expect(thu.minutes).toBe(12);
+    expect(thu.trx?.href).toContain("2026-12-24");
+  });
+
+  it("B+P keeps the plyometrics, before the TRX, once", async () => {
+    const { asTrx, PLYO, PLYO_MINUTES, strengthFor } = await import("./extras");
+    const { toGarminStrength } = await import("./garmin/mappers");
+    const x = asTrx(strengthFor("2027-01-05")!);
+    expect(x.classic?.id).toBe("B+P");
+    expect(x.pre).toEqual(PLYO);
+    expect(x.minutes).toBe(39 + PLYO_MINUTES);
+    const steps = toGarminStrength(x).workoutSegments[0].workoutSteps;
+    expect(steps.slice(0, PLYO.length).map((s: { type: string }) => s.type)).toEqual(PLYO.map(() => "ExecutableStepDTO"));
+    expect(steps[PLYO.length].type).toBe("RepeatGroupDTO");
+    expect(steps.map((s: { stepOrder: number }) => s.stepOrder)).toEqual([...PLYO.map((_, i) => i + 1), PLYO.length + 1]);
+    expect(asTrx(strengthFor("2026-12-22")!).pre).toBeUndefined();
+  });
+
+  it("every planned day has a TRX version; per-side and hold doses read right", async () => {
+    const { asTrx, extrasFor, strengthFor } = await import("./extras");
+    for (let d = "2026-11-30"; d <= "2027-02-26"; d = addDays(d, 1)) {
+      const x = strengthFor(d);
+      if (!x) continue;
+      const t = asTrx(x);
+      expect(t.trx, d).toBeDefined();
+      expect(extrasFor(d, {}).find((e) => e.kind === "strength")?.title).toEqual(t.title);
+      for (const e of t.exercises) {
+        expect(TRX[e.id], `${d} ${e.id}`).toBeDefined();
+        if (TRX[e.id].perSide) expect(e.dose.he).toBe("30 שנ' לכל צד");
+        else if (TRX[e.id].hold) expect(e.dose.he).toBe("40 שנ' החזקה");
+        else expect(e.dose.he).toBe("40 שנ'");
+      }
+    }
+  });
+
+  it("a niggle caution says the legs need rest (the day card then offers the upper-body TRX)", async () => {
+    const { strengthCaution } = await import("./extras");
+    expect(strengthCaution([{ date: "2026-12-22", reason: "niggle" }], "2026-12-24")?.legs).toBe(true);
+    expect(strengthCaution([{ date: "2026-12-22", reason: "ill" }], "2026-12-24")?.legs).toBeUndefined();
+  });
+});
+
+describe("stopping a TRX workout early", () => {
+  const blocks = () => timeline(SESSIONS.find((s) => s.id === "full")!, DEFAULTS);
+
+  it("nothing done yet -> 0%, so there is nothing to save", async () => {
+    const { progressAt } = await import("./trx");
+    const b = blocks();
+    expect(b[0].kind).toBe("prep");
+    expect(progressAt(b, 0, b[0].sec * 500).pct).toBe(0);
+  });
+
+  it("counts work done, names the round, and caps below 100", async () => {
+    const { progressAt } = await import("./trx");
+    const b = blocks();
+    const work = b.filter((x) => x.kind === "work");
+    const total = work.reduce((a, x) => a + x.sec, 0);
+    // Stopped at the start of round 2 (in the round rest): all of round 1 is done.
+    const rr = b.findIndex((x) => x.kind === "round-rest");
+    const r1 = work.filter((x) => x.round === 1).reduce((a, x) => a + x.sec, 0);
+    const p = progressAt(b, rr, b[rr].sec * 1000);
+    expect(p.pct).toBe(Math.round((r1 / total) * 100));
+    expect(p.round).toBe(1);
+    expect(p.plannedMinutes).toBe(39);
+    expect(p.minutes).toBe(Math.round(b.slice(0, rr).reduce((a, x) => a + x.sec, 0) / 60));
+    // Halfway through the last work block: still under 100.
+    const last = b.map((x) => x.kind).lastIndexOf("work");
+    const q = progressAt(b, last, (b[last].sec / 2) * 1000);
+    expect(q.round).toBe(3);
+    expect(q.pct).toBeLessThanOrEqual(99);
+    expect(q.pct).toBeGreaterThan(90);
+    // A sliver of work counts as 1%, not 0.
+    const first = b.findIndex((x) => x.kind === "work");
+    expect(progressAt(b, first, b[first].sec * 1000 - 1000).pct).toBe(1);
+  });
+
+  const base = { date: "2026-12-22", session: "full", exercises: 10, rounds: 3, work: 40, rest: 20, minutes: 14, rpe: 6 };
+  const stopped = { pct: 33, round: 2, plannedMinutes: 39, reason: "time" };
+
+  it("the log keeps a valid stop, and rejects a bad one whole", async () => {
+    const { parseTrxLog } = await import("./trx");
+    expect(parseTrxLog({ ...base, stopped }, "2026-12-22")?.log.stopped).toEqual(stopped);
+    expect(parseTrxLog({ ...base, stopped: { ...stopped, reason: null } }, "2026-12-22")?.log.stopped?.reason).toBeNull();
+    expect(parseTrxLog({ ...base, stopped: null }, "2026-12-22")?.log.stopped).toBeUndefined();
+    for (const bad of [
+      { ...stopped, pct: 0 }, { ...stopped, pct: 100 }, { ...stopped, pct: 33.5 },
+      { ...stopped, round: 4 }, { ...stopped, round: 0 },
+      { ...stopped, plannedMinutes: 0 }, { ...stopped, plannedMinutes: 10 }, // fewer than the minutes done
+      { ...stopped, reason: "bored" }, "x",
+    ]) expect(parseTrxLog({ ...base, stopped: bad }, "2026-12-22"), JSON.stringify(bad)).toBeNull();
+  });
+
+  it("a stopped workout never counts as easy, but a very hard one still steps down", async () => {
+    const { suggestWork } = await import("./trx");
+    const l = (date: string, rpe: number, s?: typeof stopped) => ({ ...base, date, minutes: 30, rpe, stopped: s ? { ...s, reason: s.reason as "time" } : null });
+    expect(suggestWork([l("2026-12-24", 4), l("2026-12-22", 4)], 40, "2026-12-26")).toMatchObject({ dir: "up" });
+    expect(suggestWork([l("2026-12-24", 4, stopped), l("2026-12-22", 4)], 40, "2026-12-26")).toBeNull();
+    expect(suggestWork([l("2026-12-24", 9, stopped)], 40, "2026-12-26")).toMatchObject({ work: 35, dir: "down" });
+  });
+
+  it("the day card summary says where it stopped, the effort and the reason", async () => {
+    const { trxLogSummary } = await import("./trx");
+    const l = { ...base, stopped: { ...stopped, reason: "pain" as const } };
+    expect(trxLogSummary(l, "he")).toBe("נעצר אחרי 14 מתוך 39 דק' (סבב 2/3) · מאמץ 6/10 · כאב");
+    expect(trxLogSummary({ ...base, minutes: 39 }, "he")).toBe("TRX · כל הגוף A · 39 דק' · מאמץ 6/10");
+    expect(trxLogSummary({ ...base, minutes: 39, rpe: null }, "en")).toBe("TRX · Full body A · 39 min");
+  });
+});

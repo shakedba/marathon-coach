@@ -21,6 +21,7 @@ import { getLang } from "@/lib/lang";
 import { readinessFlag } from "@/lib/metrics";
 import { planFor, RACES } from "@/lib/plan";
 import { weekKm } from "@/lib/rebalance";
+import { StatusMark } from "@/components/StatusMark";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -165,7 +166,8 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
             const st = extraStatus[`${sel}:${x.kind}`];
             return (
               <Link key={x.kind} href={`/day/${sel}#extras`} className={`chip ${st ?? ""}`}>
-                {x.kind === "strength" ? "💪" : "🧘"} {x.kind === "strength" ? pick(lang, x.title).split(" (")[0] : t("mobility")} · {x.minutes}′ {st === "done" ? "✓" : st === "skipped" ? "✗" : ""}
+                {/* One flex item: the chip is inline-flex, which would drop the spaces around <bdi>. */}
+                <span>{x.kind === "strength" ? "💪" : "🧘"} <bdi dir={lang === "he" ? "rtl" : "ltr"}>{x.kind === "strength" ? pick(lang, x.title).split(" (")[0] : t("mobility")}</bdi> · {x.minutes}′<StatusMark status={st} lang={lang} /></span>
               </Link>
             );
           })}

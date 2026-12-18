@@ -46,6 +46,16 @@ describe("sending a TRX workout to Garmin / Strava", () => {
     expect(a.description).toContain("RPE 7/10");
     expect(a.description).toContain("סקוואט TRX");
     expect(a.description).toContain("כפיפות בטן בעזרת הרצועה");
+    expect(a.description).not.toContain("נעצר");
+  });
+
+  it("a workout stopped early goes up with the minutes actually done and says so", () => {
+    const stopped = { pct: 33, round: 2, plannedMinutes: 39, reason: "tired" as const };
+    const he = trxActivity({ ...base, date: "2026-11-30", minutes: 14, rpe: null, stopped }, "2026-11-30T07:00:00", "he");
+    expect(he.durationSec).toBe(14 * 60);
+    expect(he.description).toContain("נעצר מוקדם: כ-33% מהאימון (סבב 2 מתוך 3) · עייפות");
+    const en = trxActivity({ ...base, date: "2026-11-30", minutes: 14, rpe: null, stopped: { ...stopped, reason: null } }, "2026-11-30T07:00:00", "en");
+    expect(en.description).toContain("Stopped early: about 33% of the workout (round 2 of 3)");
   });
 
   it("Garmin payload is a private manual strength_training activity in Israel time", () => {

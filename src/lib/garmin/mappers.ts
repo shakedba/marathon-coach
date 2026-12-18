@@ -61,7 +61,10 @@ export function toGarminWorkout(w: Workout) {
 
 const STRENGTH = { sportTypeId: 5, sportTypeKey: "strength_training", displayOrder: 5 };
 
-/** Strength session as a Garmin workout: one lap-button step per exercise (name + dose in the step note), repeated per round. */
+/**
+ * Strength session as a Garmin workout: one lap-button step per exercise (name + dose in the step note), repeated per round.
+ * A `pre` part (plyometrics before a TRX workout) comes first, once.
+ */
 export function toGarminStrength(x: Extra) {
   let order = 0;
   const step = (e: Exercise) => ({
@@ -73,6 +76,7 @@ export function toGarminStrength(x: Extra) {
     targetType: NO_TARGET,
   });
   let steps: any[];
+  const pre = (x.pre ?? []).map(step);
   if (x.rounds > 1) {
     const groupOrder = ++order;
     steps = [{
@@ -82,6 +86,7 @@ export function toGarminStrength(x: Extra) {
   } else {
     steps = x.exercises.map(step);
   }
+  steps = [...pre, ...steps];
   return {
     workoutName: `MC ${x.date.slice(5)} ${x.title.en}`.slice(0, 60),
     description: x.note?.en,
