@@ -3,7 +3,7 @@ import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 
 /** Pages reached from the "More" tab: the tab stays highlighted and a back link is shown on them. */
-export const MORE_PAGES = ["/log", "/races", "/exercises", "/settings"];
+export const MORE_PAGES = ["/log", "/races", "/exercises", "/settings", "/coach"];
 
 const ICONS: Record<string, string> = { "/": "●", "/week": "▦", "/progress": "↗", "/more": "☰" };
 

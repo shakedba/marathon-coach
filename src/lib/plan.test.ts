@@ -20,9 +20,11 @@ describe("Tel Aviv weeks (approved 30 Nov and 5 Dec 2026)", () => {
     const dist = (steps: any[]): number => steps.reduce((a, s) => a + (s.kind === "repeat" ? s.times * dist(s.steps) : s.distM ?? 0), 0);
     const est = (steps: any[]): number => steps.reduce((a, s) => a + (s.kind === "repeat" ? s.times * est(s.steps) : (s.distM ?? 0) + (s.timeS ? (s.timeS / 300) * 1000 : 0)), 0);
     // 13 Dec 2026 (athlete: no chest strap yet): tempo on 15 Dec, the 5 km test moved to 22 Dec.
+    // 21 Dec 2026 (athlete: strap only from Wednesday): easy 6 on Tue 22 Dec, the test on Wed 23 Dec.
     expect(basePlanFor("2026-12-15")).toMatchObject({ type: "tempo", km: 12, key: true });
     expect(dist(basePlanFor("2026-12-15").steps!)).toBe(12000);
-    const test = basePlanFor("2026-12-22");
+    expect(basePlanFor("2026-12-22")).toMatchObject({ type: "easy", km: 6 });
+    const test = basePlanFor("2026-12-23");
     expect(test).toMatchObject({ type: "fast", km: 11, key: true });
     expect(test.steps!.some((s) => s.kind === "active" && s.distM === 5000)).toBe(true);
     expect(Math.abs(est(test.steps!) - 11000)).toBeLessThanOrEqual(150);
@@ -83,7 +85,7 @@ describe("Tel Aviv weeks (approved 30 Nov and 5 Dec 2026)", () => {
   it("recovery week is easy only; every run has an HR cap and a pace", async () => {
     const { TLV_PLAN } = await import("./plan");
     for (const w of TLV_PLAN.filter((x) => x.type !== "rest")) {
-      if (w.date !== "2026-12-22") expect(w.hrCap, w.date).toBeGreaterThan(0); // the 5 km test is all-out
+      if (w.date !== "2026-12-23") expect(w.hrCap, w.date).toBeGreaterThan(0); // the 5 km test is all-out
       expect(w.pace, w.date).toBeDefined();
       if (w.date <= "2026-12-06") expect(w.type, w.date).toBe("easy");
     }

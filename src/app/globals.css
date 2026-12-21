@@ -318,3 +318,17 @@ fieldset.week-day legend { font-weight: 600; padding-inline: 4px; }
 .week-day-fields { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; align-items: end; }
 .week-day-fields label { margin-top: 0; }
 @media (max-width: 420px) { .week-day-fields { grid-template-columns: 1fr 1fr; } .week-day-fields > :first-child { grid-column: 1 / -1; } }
+
+/* Coach chat */
+.chat-log { list-style: none; padding: 0; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.msg { display: flex; flex-direction: column; max-width: 88%; }
+.msg.me { align-self: flex-end; align-items: flex-end; }
+.msg.coach { align-self: flex-start; }
+.msg .bubble { white-space: pre-wrap; overflow-wrap: anywhere; padding: 9px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+.msg.me .bubble { background: var(--soft); border-color: var(--soft); }
+.chat-examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-examples .chip { text-align: start; }
+.chat-proposal { border-color: var(--accent); width: 100%; }
+.chat-warn { margin: 8px 0 0; padding-inline-start: 0; list-style: none; color: var(--warn); font-size: .9rem; }
+.chat-form { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--bg); padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.chat-form textarea { font: inherit; width: 100%; field-sizing: content; min-block-size: 2lh; max-block-size: 8lh; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); resize: none; }

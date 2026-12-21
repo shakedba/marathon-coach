@@ -32,3 +32,9 @@ export async function proposalMoves(items: { id: number; proposal: Proposal }[],
 }
 
 export const dbConfigured = () => !!(process.env.DATABASE_URL || process.env.POSTGRES_URL);
+
+/** Planned weeks (overrides applied) by Monday: what a chat proposal is checked against. */
+export async function loadPlanWeeks(mondays: string[]): Promise<Record<string, import("./types").Workout[]>> {
+  const entries = await Promise.all(mondays.map(async (m) => [m, planWeek(m, await db.overridesBetween(m, addDays(m, 6)))] as const));
+  return Object.fromEntries(entries);
+}
