@@ -393,10 +393,12 @@ const tlvWeeks: Workout[][] = [
     R(),
   ]),
   // Week of 21 Dec (~62 km). 11 Dec 2026: half marathon Fri 25 Dec (Mateh Asher, 07:00) as the long run.
+  // 21 Dec 2026 (athlete: chest strap only from Wednesday): Tue and Wed swap - easy 6 Tue, the 5 km test Wed.
   week("2026-12-21", [
     tEasy(10),
-    fiveKTest(), // moved from 15 Dec (13 Dec 2026, athlete); 3 days before the half, which stays a training run
     tEasy(6),
+    fiveKTest(), // moved from 15 Dec (13 Dec) and from 22 Dec (21 Dec 2026, athlete); 2 days before the half, which stays a training run
+
     easyStrides(6, 4),
     halfAsTraining(),
     tRecovery(6),
