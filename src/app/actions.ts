@@ -14,6 +14,8 @@ import { applyMobilityMove } from "@/lib/mobility-move";
 import { checkWeek, parseChoice } from "@/lib/week-plan";
 import { isIsoDate } from "@/lib/dayview";
 import { getLang } from "@/lib/lang";
+import { checkChatChanges, parseChanges, weeksTouched } from "@/lib/chat-plan";
+import { loadPlanWeeks } from "@/lib/data";
 
 
 function dateParam(form: FormData): string {
@@ -202,6 +204,23 @@ export async function revertDay(form: FormData): Promise<{ ok: boolean; message?
   const pushed = await repushGarmin();
   revalidatePath("/", "layout");
   return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "חזר לתוכנית. השעון יתעדכן בסנכרון הבא." : "Back to plan. The watch will update at the next sync." };
+}
+
+/**
+ * Approve a plan change proposed in the coach chat. Checked again against the plan as it is now (the chat may be old),
+ * saved as day edits, then sent to the watch. "Back to plan" on a day undoes it.
+ */
+export async function applyChatProposal(input: unknown): Promise<{ ok: boolean; message?: string }> {
+  const lang = await getLang();
+  const changes = parseChanges(input);
+  if (!changes) return { ok: false };
+  const today = todayLocal();
+  const r = checkChatChanges(changes, await loadPlanWeeks(weeksTouched(changes)), today);
+  if (r.block) return { ok: false, message: r.block[lang] };
+  for (const x of r.writes) await db.setOverride(x.w, x.reason);
+  const pushed = await repushGarmin();
+  revalidatePath("/", "layout");
+  return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync." };
 }
 
 export async function rateEffort(form: FormData): Promise<{ ok: boolean; message?: string }> {
