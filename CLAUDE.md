@@ -9,3 +9,12 @@
 - Integration tests only run against `TEST_DATABASE_URL` on localhost (they delete all rows).
 - Before pushing: `npm run typecheck && npm test && npm run check:modern-web && npx next build`.
 - UI work (pages, components, CSS): look the pattern up with the Modern Web Guidance skill first (`npx -y modern-web-guidance@latest search "<pattern>"` → `retrieve "<id>"`). `check:modern-web` catches part of it; a false positive goes in `scripts/modern-web-allowlist.json` with a reason.
+
+## Iron rule: expert review of all development (set by the owner, 23 Dec 2026)
+
+Applies to every code change, whatever its size, and is never skipped or bypassed:
+
+1. **Plan first, with the experts.** Before writing code, take the plan to every relevant expert, at the most senior level. Always a **technical product** expert and a **technical UX** expert; add engineering, security/privacy, data or others as the change needs.
+2. **Review the finished code with them again** before asking to merge. Verify their findings, fix the real ones, and tell the owner what was not adopted and why.
+3. **The code must be efficient, minimal and clean**: no more than the change needs, reusing what exists.
+4. **No regressions and no conflicts**: tests and checks pass, and the change is checked against `main` and the other open PRs.
