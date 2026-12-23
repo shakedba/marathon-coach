@@ -190,13 +190,13 @@ export const HAIFA_PLAN: Workout[] = haifaWeeks.flat();
  * wrist sensor locks onto cadence (~157-160 spm) on this athlete, so effort + pace lead and HR caps
  * are a sanity check only. Re-set after a strap-based lactate-threshold test.
  *   recovery <=130 · easy/long 130-145 (5:40-6:05, RPE 3-4) · MP 152-162 (5:05-5:12)
- *   threshold 165-173 (4:45-4:52) · intervals 175+ (~4:25)
+ *   threshold 165-173 (4:42-4:47) · intervals 175+ (~4:25)
  */
 export const TLV_ZONES = {
   recovery: { hrMax: 130, pace: [365, 395] as PaceRange },
   easy: { hrMax: 145, pace: [340, 365] as PaceRange },
   mp: { hr: [152, 162] as [number, number], pace: [305, 312] as PaceRange },
-  threshold: { hr: [165, 173] as [number, number], pace: [285, 292] as PaceRange },
+  threshold: { hr: [165, 173] as [number, number], pace: [282, 287] as PaceRange },
   interval: { hr: 175, pace: [260, 270] as PaceRange },
 };
 const Z = TLV_ZONES;
@@ -290,8 +290,8 @@ function thresholdMinutes(km: number, n: number): W {
     title: t(`${km} km with ${n}×1 min @ threshold`, `${km} ק"מ עם ${n}×דקה בקצב סף`),
     key: true,
     notes: t(
-      `3 km easy, then ${n}×1 min at threshold (4:45-4:52, effort 7-8, HR 165-173 if real) with 2 min easy jog, then easy to ${km} km. Controlled, not all-out.`,
-      `3 ק"מ קל, ואז ${n} פעמים דקה בקצב סף (4:45-4:52, מאמץ 7-8, דופק 165-173 אם אמיתי) עם 2 דק' ריצה קלה ביניהן, ואז קל עד ${km} ק"מ. בשליטה, לא עד הסוף.`,
+      `3 km easy, then ${n}×1 min at threshold (4:42-4:47, effort 7-8, HR 165-173 if real) with 2 min easy jog, then easy to ${km} km. Controlled, not all-out.`,
+      `3 ק"מ קל, ואז ${n} פעמים דקה בקצב סף (4:42-4:47, מאמץ 7-8, דופק 165-173 אם אמיתי) עם 2 דק' ריצה קלה ביניהן, ואז קל עד ${km} ק"מ. בשליטה, לא עד הסוף.`,
     ),
     steps: [
       { kind: "warmup", distM: wu * 1000, pace: Z.easy.pace },
@@ -334,8 +334,8 @@ function tTempo(km: number, tempoKm: number): W {
     title: t(`${km} km with ${tempoKm} km tempo`, `${km} ק"מ עם ${tempoKm} ק"מ טמפו`),
     key: true,
     notes: t(
-      `3 km easy, ${tempoKm} km steady at 4:45-4:52/km (effort 7, "comfortably hard", HR 165-173 if real), then ${cd} km easy. Even, not faster.`,
-      `3 ק"מ קל, ${tempoKm} ק"מ רצוף בקצב 4:45-4:52 לק"מ (מאמץ 7, "קשה בנוח", דופק 165-173 אם אמיתי), ואז ${cd} ק"מ קל. אחיד, לא מהר יותר.`,
+      `3 km easy, ${tempoKm} km steady at 4:42-4:47/km (effort 7, "comfortably hard", HR 165-173 if real), then ${cd} km easy. Even, not faster.`,
+      `3 ק"מ קל, ${tempoKm} ק"מ רצוף בקצב 4:42-4:47 לק"מ (מאמץ 7, "קשה בנוח", דופק 165-173 אם אמיתי), ואז ${cd} ק"מ קל. אחיד, לא מהר יותר.`,
     ),
     steps: [
       { kind: "warmup", distM: wu * 1000, pace: Z.easy.pace },
@@ -422,15 +422,15 @@ function tMp(km: number, mpKm: number): W {
     ],
   };
 }
-/** n × 1 km at threshold (4:45-4:52) with 90 s easy jog, 3 km warm-up, easy cool-down to `km`. */
+/** n × 1 km at threshold (4:42-4:47) with 90 s easy jog, 3 km warm-up, easy cool-down to `km`. */
 function tCruise(km: number, n: number): W {
   const cd = Math.round((km - 3 - n * 1.3) * 10) / 10;
   return {
     type: "tempo", km, pace: Z.threshold.pace, hrCap: Z.threshold.hr[1], key: true,
     title: t(`${n}×1 km @ threshold (${km} km)`, `${n}×1 ק"מ בקצב סף (${km} ק"מ)`),
     notes: t(
-      `3 km easy, ${n}×1 km at 4:45-4:52 (effort 7, "comfortably hard") with 90 s easy jog, then ${cd} km easy. All reps the same pace.`,
-      `3 ק"מ קל, ${n} פעמים 1 ק"מ בקצב 4:45-4:52 (מאמץ 7, "קשה בנוח") עם 90 שנ' ריצה קלה, ואז ${cd} ק"מ קל. כל החזרות באותו קצב.`,
+      `3 km easy, ${n}×1 km at 4:42-4:47 (effort 7, "comfortably hard") with 90 s easy jog, then ${cd} km easy. All reps the same pace.`,
+      `3 ק"מ קל, ${n} פעמים 1 ק"מ בקצב 4:42-4:47 (מאמץ 7, "קשה בנוח") עם 90 שנ' ריצה קלה, ואז ${cd} ק"מ קל. כל החזרות באותו קצב.`,
     ),
     steps: [
       { kind: "warmup", distM: 3000, pace: Z.easy.pace },

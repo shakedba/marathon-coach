@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { SCHEMA } from "./schema";
+import type { ChatSummary, StoredTurn } from "./chat-store";
 import type { LoggedTrx, TrxStop } from "./trx";
 import type { Activity, DayStatus, ExtraStatus, Proposal, Wellness, Workout } from "./types";
 
@@ -327,10 +328,27 @@ export async function setTrxPushed(id: number, target: "garmin" | "strava", extI
   return r.length > 0;
 }
 
+// ---------- coach chat ----------
+export async function coachChats(limit = 30): Promise<ChatSummary[]> {
+  const r = await q("SELECT id, title, updated_at FROM coach_chats ORDER BY updated_at DESC, id DESC LIMIT $1", [limit]);
+  return r.map((x) => ({ id: Number(x.id), title: String(x.title), updatedAt: new Date(x.updated_at).toISOString() }));
+}
+export async function getCoachChat(id: number): Promise<{ id: number; title: string; turns: StoredTurn[] } | null> {
+  const r = await q("SELECT id, title, turns FROM coach_chats WHERE id=$1", [id]);
+  return r[0] ? { id: Number(r[0].id), title: String(r[0].title), turns: r[0].turns as StoredTurn[] } : null;
+}
+export async function createCoachChat(title: string, turns: StoredTurn[]): Promise<number> {
+  const r = await q("INSERT INTO coach_chats(title,turns) VALUES($1,$2::text::jsonb) RETURNING id", [title, JSON.stringify(turns)]);
+  return Number(r[0].id);
+}
+export async function updateCoachChat(id: number, title: string, turns: StoredTurn[]) {
+  await q("UPDATE coach_chats SET title=$2, turns=$3::text::jsonb, updated_at=now() WHERE id=$1", [id, title, JSON.stringify(turns)]);
+}
+
 // ---------- privacy ----------
 /** Deletes every stored record (tokens, activities, health data, plan changes). */
 export async function deleteAllData() {
-  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "strength_overrides", "mobility_overrides", "plan_weeks", "trx_log", "locks", "kv"]) {
+  for (const t of ["activities", "wellness", "overrides", "day_status", "proposals", "garmin_pushes", "extra_status", "garmin_extra_pushes", "strength_overrides", "mobility_overrides", "plan_weeks", "trx_log", "coach_chats", "locks", "kv"]) {
     await q(`DELETE FROM ${t}`);
   }
 }

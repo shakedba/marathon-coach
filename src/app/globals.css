@@ -332,3 +332,12 @@ fieldset.week-day legend { font-weight: 600; padding-inline: 4px; }
 .chat-warn { margin: 8px 0 0; padding-inline-start: 0; list-style: none; color: var(--warn); font-size: .9rem; }
 .chat-form { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--bg); padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 .chat-form textarea { font: inherit; width: 100%; field-sizing: content; min-block-size: 2lh; max-block-size: 8lh; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); resize: none; }
+.chat-bar { justify-content: flex-end; gap: 8px; }
+.chat-history ul { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.chat-history a { color: inherit; text-decoration: none; display: block; padding: 4px 0; }
+.chat-thumbs { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.msg.me .chat-thumbs { justify-content: flex-end; margin-block-end: 4px; }
+.chat-thumbs li { position: relative; }
+.chat-thumbs img { display: block; block-size: 72px; inline-size: auto; max-inline-size: 140px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.chat-thumb-x { position: absolute; inset-block-start: -8px; inset-inline-end: -8px; inline-size: 26px; block-size: 26px; padding: 0; border-radius: 50%; line-height: 1; }
+.chat-shots { font-size: .85rem; margin-block-end: 4px; }

@@ -1,25 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BetaMessage, MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { formatContext, parseHistory, runChat, type ChatDeps } from "./coach-chat";
+import { formatContext, runChat, type ChatDeps } from "./coach-chat";
 import { planWeek } from "./plan";
 
 const TODAY = "2026-12-21";
-
-describe("parseHistory", () => {
-  it("accepts alternating turns that start and end with the athlete", () => {
-    expect(parseHistory([{ role: "user", text: " hi " }])).toEqual([{ role: "user", text: "hi" }]);
-    expect(parseHistory([{ role: "user", text: "a" }, { role: "assistant", text: "b", note: "approved" }, { role: "user", text: "c" }])).toHaveLength(3);
-  });
-  it("rejects wrong order, empty or oversized text, and too many turns", () => {
-    expect(parseHistory([])).toBeNull();
-    expect(parseHistory([{ role: "assistant", text: "x" }])).toBeNull();
-    expect(parseHistory([{ role: "user", text: "a" }, { role: "assistant", text: "b" }])).toBeNull();
-    expect(parseHistory([{ role: "user", text: "  " }])).toBeNull();
-    expect(parseHistory([{ role: "user", text: "x".repeat(4001) }])).toBeNull();
-    expect(parseHistory(Array.from({ length: 41 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", text: "x" })))).toBeNull();
-    expect(parseHistory([{ role: "system", text: "x" }])).toBeNull();
-  });
-});
 
 describe("formatContext", () => {
   it("lists the plan, statuses and runs (no GPS), and marks today", () => {
@@ -60,6 +44,16 @@ describe("runChat", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ model: "claude-opus-5-5", fallbacks: "default", betas: ["server-side-fallback-2026-07-01"], output_config: { effort: "medium" } });
     expect((calls[0].system as { cache_control?: unknown }[])[0].cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("screenshots go to the model as image blocks before the text, and the prompt says how to use them", async () => {
+    const { deps, calls } = fake([{ content: [text("5 ק\"מ ב-22:07")] as never }]);
+    await runChat([{ role: "user", text: "", images: [{ mediaType: "image/jpeg", data: "QUJD" }] }], deps);
+    const content = calls[0].messages[0].content as { type: string; source?: unknown; text?: string }[];
+    expect(content.map((b) => b.type)).toEqual(["image", "text"]);
+    expect(content[0].source).toEqual({ type: "base64", media_type: "image/jpeg", data: "QUJD" });
+    expect(content[1].text).toMatch(/screenshot/);
+    expect((calls[0].system as { text: string }[])[0].text).toMatch(/screenshots/);
   });
 
   it("a proposal is checked, returned for approval and its checks are sent back to the model", async () => {
