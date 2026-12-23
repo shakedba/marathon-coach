@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { answerChatProposal, deleteCoachChat } from "@/app/actions";
+import { answerChatProposal } from "@/app/actions";
 import { addUserTurn, MAX_IMAGE_CHARS, MAX_IMAGES, MAX_TEXT, type ChatSummary, type StoredTurn } from "@/lib/chat-store";
 import type { ChatImage } from "@/lib/coach-chat";
 import { shrinkImage } from "@/lib/shrink-image";
@@ -128,14 +128,6 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
     }
   }
 
-  async function remove() {
-    if (!id || !confirm(he ? "למחוק את השיחה הזו?" : "Delete this chat?")) return;
-    const r = await deleteCoachChat(id).catch(() => ({ ok: false }));
-    if (!r.ok) return toast("error", he ? "המחיקה נכשלה." : "Deleting failed.");
-    router.push("/coach?c=new");
-    router.refresh();
-  }
-
   const arrow = he ? "←" : "→";
   const last = turns.at(-1);
   const unanswered = !busy && last?.role === "user";
@@ -148,7 +140,6 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
     <div className="chat">
       <div className="row chat-bar">
         <button type="button" disabled={busy || (!id && turns.length === 0)} onClick={() => router.push("/coach?c=new")}>{he ? "שיחה חדשה" : "New chat"}</button>
-        {id && <button type="button" disabled={busy} onClick={remove}>{he ? "מחיקת השיחה" : "Delete chat"}</button>}
       </div>
       {others.length > 0 && (
         <details className="card chat-history">
@@ -260,13 +251,6 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
           maxLength={MAX_TEXT}
           placeholder={he ? "לכתוב למאמן…" : "Write to the coach…"}
           onChange={(e) => setDraft(e.target.value)}
-          onPaste={(e) => {
-            // A screenshot pasted from the clipboard is attached like a picked one.
-            if (e.clipboardData.files.length) {
-              e.preventDefault();
-              addFiles(e.clipboardData.files);
-            }
-          }}
           onKeyDown={(e) => {
             // Ctrl/Cmd+Enter sends (no IME conflict); plain Enter is a new line.
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {

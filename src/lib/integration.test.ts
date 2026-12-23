@@ -225,14 +225,13 @@ d("integration (postgres)", () => {
     expect(await db.planWeekChoices("2027-01-11")).toBeNull();
   });
 
-  it("coach chats: create, update, list newest first, read back, delete", async () => {
+  it("coach chats: create, update, list newest first, read back", async () => {
     const a = await db.createCoachChat("first", [{ role: "user", text: "a", images: 1 }]);
     const b = await db.createCoachChat("second", [{ role: "user", text: "b" }]);
     await db.updateCoachChat(a, "first", [{ role: "user", text: "a", images: 1 }, { role: "assistant", text: "ok", proposal: null }]);
     expect((await db.coachChats()).map((c) => c.id)).toEqual([a, b]);
     expect(await db.getCoachChat(a)).toEqual({ id: a, title: "first", turns: [{ role: "user", text: "a", images: 1 }, { role: "assistant", text: "ok", proposal: null }] });
-    await db.deleteCoachChat(b);
-    expect(await db.getCoachChat(b)).toBeNull();
+    expect(await db.getCoachChat(b + 1000)).toBeNull();
   });
 
   it("delete all data wipes everything", async () => {

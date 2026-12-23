@@ -233,13 +233,6 @@ export async function answerChatProposal(chatId: number, index: number, approve:
   return { ok: true, message };
 }
 
-/** Deletes one stored coach chat. */
-export async function deleteCoachChat(chatId: number): Promise<{ ok: boolean }> {
-  if (!Number.isSafeInteger(chatId)) return { ok: false };
-  await db.deleteCoachChat(chatId);
-  return { ok: true };
-}
-
 export async function rateEffort(form: FormData): Promise<{ ok: boolean; message?: string }> {
   const date = String(form.get("date") ?? "");
   const f = Number(form.get("feel"));

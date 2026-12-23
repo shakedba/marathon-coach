@@ -344,9 +344,6 @@ export async function createCoachChat(title: string, turns: StoredTurn[]): Promi
 export async function updateCoachChat(id: number, title: string, turns: StoredTurn[]) {
   await q("UPDATE coach_chats SET title=$2, turns=$3::text::jsonb, updated_at=now() WHERE id=$1", [id, title, JSON.stringify(turns)]);
 }
-export async function deleteCoachChat(id: number) {
-  await q("DELETE FROM coach_chats WHERE id=$1", [id]);
-}
 
 // ---------- privacy ----------
 /** Deletes every stored record (tokens, activities, health data, plan changes). */

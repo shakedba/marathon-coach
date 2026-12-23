@@ -26,8 +26,8 @@ export interface ChatSummary {
 
 export const MAX_TEXT = 4000;
 export const MAX_IMAGES = 3;
-/** Base64 characters per image (~1.5 MB of JPEG): the browser shrinks screenshots well below this. */
-export const MAX_IMAGE_CHARS = 2_000_000;
+/** Base64 characters per image (~1 MB of JPEG), so three still fit under MAX_BODY_CHARS (Vercel's 4.5 MB limit). */
+export const MAX_IMAGE_CHARS = 1_400_000;
 /** Vercel takes request bodies up to 4.5 MB. */
 export const MAX_BODY_CHARS = 4_400_000;
 /** Turns sent to the model: the most recent ones, starting with the athlete. */
