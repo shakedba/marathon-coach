@@ -15,6 +15,7 @@ import { checkWeek, parseChoice } from "@/lib/week-plan";
 import { isIsoDate } from "@/lib/dayview";
 import { getLang } from "@/lib/lang";
 import { checkChatChanges, parseChanges, weeksTouched } from "@/lib/chat-plan";
+import { withDecision } from "@/lib/chat-store";
 import { loadPlanWeeks } from "@/lib/data";
 
 
@@ -207,20 +208,36 @@ export async function revertDay(form: FormData): Promise<{ ok: boolean; message?
 }
 
 /**
- * Approve a plan change proposed in the coach chat. Checked again against the plan as it is now (the chat may be old),
- * saved as day edits, then sent to the watch. "Back to plan" on a day undoes it.
+ * The athlete's answer to a proposal in a stored coach chat. Approve applies the proposal as it was stored, checked
+ * again against the plan as it is now (the chat may be old), saved as day edits and sent to the watch; "Back to plan"
+ * on a day undoes it. Dismiss only records the answer. Approving counts as the athlete's approval.
  */
-export async function applyChatProposal(input: unknown): Promise<{ ok: boolean; message?: string }> {
+export async function answerChatProposal(chatId: number, index: number, approve: boolean): Promise<{ ok: boolean; message?: string }> {
   const lang = await getLang();
-  const changes = parseChanges(input);
-  if (!changes) return { ok: false };
-  const today = todayLocal();
-  const r = checkChatChanges(changes, await loadPlanWeeks(weeksTouched(changes)), today);
-  if (r.block) return { ok: false, message: r.block[lang] };
-  for (const x of r.writes) await db.setOverride(x.w, x.reason);
-  const pushed = await repushGarmin();
-  revalidatePath("/", "layout");
-  return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync." };
+  if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(index)) return { ok: false };
+  const chat = await db.getCoachChat(chatId);
+  const turns = chat ? withDecision(chat.turns, index, approve ? "approved" : "dismissed") : null;
+  if (!chat || !turns) return { ok: false };
+  let message: string | undefined;
+  if (approve) {
+    const changes = parseChanges(chat.turns[index].proposal!.changes);
+    if (!changes) return { ok: false };
+    const r = checkChatChanges(changes, await loadPlanWeeks(weeksTouched(changes)), todayLocal());
+    if (r.block) return { ok: false, message: r.block[lang] };
+    for (const x of r.writes) await db.setOverride(x.w, x.reason);
+    const pushed = await repushGarmin();
+    revalidatePath("/", "layout");
+    if (!pushed) message = lang === "he" ? "נשמר. השעון יתעדכן בסנכרון הבא." : "Saved. The watch will update at the next sync.";
+  }
+  await db.updateCoachChat(chat.id, chat.title, turns);
+  return { ok: true, message };
+}
+
+/** Deletes one stored coach chat. */
+export async function deleteCoachChat(chatId: number): Promise<{ ok: boolean }> {
+  if (!Number.isSafeInteger(chatId)) return { ok: false };
+  await db.deleteCoachChat(chatId);
+  return { ok: true };
 }
 
 export async function rateEffort(form: FormData): Promise<{ ok: boolean; message?: string }> {

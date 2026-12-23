@@ -135,6 +135,15 @@ CREATE TABLE IF NOT EXISTS strength_overrides (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Coach chat conversations: text, proposals and the athlete's answers. Screenshots are never stored (a count only).
+CREATE TABLE IF NOT EXISTS coach_chats (
+  id bigserial PRIMARY KEY,
+  title text NOT NULL DEFAULT '',
+  turns jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Mobility sessions the athlete moved in the app: false = none that day, true = one moved in
 CREATE TABLE IF NOT EXISTS mobility_overrides (
   date date PRIMARY KEY,

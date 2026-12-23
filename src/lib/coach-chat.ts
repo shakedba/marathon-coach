@@ -1,6 +1,6 @@
 /**
  * The coach chat: the athlete writes, Claude answers and may propose plan changes through one tool. A proposal is
- * only checked here (chat-plan.ts); it is saved when the athlete taps "Approve" in the app (applyChatProposal).
+ * only checked here (chat-plan.ts); it is saved when the athlete taps "Approve" in the app (answerChatProposal).
  * The model call and the database are passed in, so the loop is tested without either.
  */
 import type {
@@ -13,31 +13,21 @@ import type { Activity, DayStatus, Text, Workout } from "./types";
 
 
 export const CHAT_MODEL = process.env.COACH_CHAT_MODEL || "claude-opus-5-5";
-export const CHAT_MAX_TURNS = 40;
-const MAX_TEXT = 4000;
 const MAX_TOOL_ROUNDS = 4;
+
+/** A screenshot the athlete attached (base64, shrunk in the browser). Sent once, never stored. */
+export interface ChatImage {
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  data: string;
+}
 
 export interface ChatTurn {
   role: "user" | "assistant";
   text: string;
   /** What became of a proposal shown with this reply (assistant turns), so the next reply knows. */
   note?: string;
-}
-
-/** History from the browser: alternating turns, user first and last, bounded sizes. Null if anything is off. */
-export function parseHistory(input: unknown): ChatTurn[] | null {
-  if (!Array.isArray(input) || input.length === 0 || input.length > CHAT_MAX_TURNS) return null;
-  const out: ChatTurn[] = [];
-  for (let i = 0; i < input.length; i++) {
-    const o = input[i] as Record<string, unknown> | null;
-    const role = i % 2 === 0 ? "user" : "assistant";
-    if (!o || o.role !== role || typeof o.text !== "string") return null;
-    const text = o.text.trim();
-    if (!text || text.length > MAX_TEXT) return null;
-    const note = typeof o.note === "string" && role === "assistant" ? o.note.slice(0, 1000) : undefined;
-    out.push({ role, text, ...(note ? { note } : {}) });
-  }
-  return out[out.length - 1].role === "user" ? out : null;
+  /** Screenshots sent with this message (the newest athlete turn only). */
+  images?: ChatImage[];
 }
 
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -87,6 +77,8 @@ How to change days:
 
 Coaching rules the plan follows: no two hard days in a row (hard = tempo, threshold, intervals, MP, test, long run); weekly volume rises at most ~10%; the last 3 weeks before a race never add load; a session missed for illness, fever or a niggle is not made up; heart rate from the wrist is unreliable for this athlete, so pace and effort lead. Prefer the smallest change that solves the athlete's problem, and say why in one or two sentences.
 
+The athlete may attach screenshots (usually Garmin: laps, splits, heart rate, training effect). Read them carefully and use the numbers; if something is cut off or unreadable, say so rather than guess. You see a screenshot only in the message it came with, so when it matters later, write the key numbers in your reply (distance, time, pace and heart rate per lap).
+
 The tool answers with the checks. A "block" means the change can't be made: fix it and call again, or explain. "warnings" are allowed but you must tell the athlete about them honestly. Call the tool again only to fix a blocked or wrong proposal: the last successful call is the one the athlete sees. Put every day of one change in a single call.`;
 
 export const PROPOSE_TOOL: BetaTool = {
@@ -134,7 +126,13 @@ export interface ChatDeps {
 }
 
 function toMessages(history: ChatTurn[]): BetaMessageParam[] {
-  return history.map((h) => ({ role: h.role, content: h.note ? `${h.text}\n\n[${h.note}]` : h.text }));
+  return history.map((h): BetaMessageParam => {
+    const text = h.note ? `${h.text}\n\n[${h.note}]` : h.text;
+    if (!h.images?.length) return { role: h.role, content: text };
+    const blocks: BetaContentBlockParam[] = h.images.map((im) => ({ type: "image", source: { type: "base64", media_type: im.mediaType, data: im.data } }));
+    blocks.push({ type: "text", text: text || "(screenshot attached, no text)" });
+    return { role: h.role, content: blocks };
+  });
 }
 
 /** One reply: loops over propose_changes calls (at most MAX_TOOL_ROUNDS), returns the text and the last valid proposal. */
