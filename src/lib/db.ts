@@ -1,7 +1,7 @@
 import postgres from "postgres";
 import { SCHEMA } from "./schema";
 import type { ChatSummary, StoredTurn } from "./chat-store";
-import type { LoggedTrx, TrxStop } from "./trx";
+import { parseItems, type LoggedTrx, type TrxStop } from "./trx";
 import type { Activity, DayStatus, ExtraStatus, Proposal, Wellness, Workout } from "./types";
 
 type Row = Record<string, any>;
@@ -295,17 +295,18 @@ export async function recordLogin(ok: boolean) {
 export type TrxLog = LoggedTrx;
 export async function addTrxLog(l: TrxLog): Promise<number> {
   const r = await q(
-    "INSERT INTO trx_log(date,session,exercises,rounds,work,rest,minutes,rpe,start_local,ex_ids,stopped) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11::text::jsonb) RETURNING id",
-    [l.date, l.session, l.exercises, l.rounds, l.work, l.rest, l.minutes, l.rpe, l.startLocal ?? null, l.exIds ? JSON.stringify(l.exIds) : null, l.stopped ? JSON.stringify(l.stopped) : null],
+    "INSERT INTO trx_log(date,session,exercises,rounds,work,rest,minutes,rpe,start_local,ex_ids,stopped,workout) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::text::jsonb,$11::text::jsonb,$12::text::jsonb) RETURNING id",
+    [l.date, l.session, l.exercises, l.rounds, l.work, l.rest, l.minutes, l.rpe, l.startLocal ?? null, l.exIds ? JSON.stringify(l.exIds) : null, l.stopped ? JSON.stringify(l.stopped) : null, l.workout ? JSON.stringify(l.workout) : null],
   );
   return Number(r[0].id);
 }
-const TRX_COLS = "id, to_char(date,'YYYY-MM-DD') AS date, session, exercises, rounds, work, rest, minutes, rpe, start_local, ex_ids, garmin_id, strava_id, stopped";
+const TRX_COLS = "id, to_char(date,'YYYY-MM-DD') AS date, session, exercises, rounds, work, rest, minutes, rpe, start_local, ex_ids, garmin_id, strava_id, stopped, workout";
 const trxRow = (x: Row): TrxLog => ({
   id: Number(x.id), date: String(x.date), session: String(x.session), exercises: Number(x.exercises), rounds: Number(x.rounds),
   work: Number(x.work), rest: Number(x.rest), minutes: Number(x.minutes), rpe: x.rpe == null ? null : Number(x.rpe),
   startLocal: x.start_local ?? null, exIds: Array.isArray(x.ex_ids) ? x.ex_ids : null, garminId: x.garmin_id ?? null, stravaId: x.strava_id ?? null,
   stopped: x.stopped && typeof x.stopped === "object" ? (x.stopped as TrxStop) : null,
+  workout: x.workout?.items ? { name: String(x.workout.name ?? ""), items: parseItems(x.workout.items) } : null,
 });
 /** TRX workouts logged on these days, newest first (for the day card and the strength caution). */
 export async function trxLogsBetween(from: string, to: string): Promise<TrxLog[]> {

@@ -12,7 +12,7 @@
  */
 import { addDays, diffDays, weekStart, weekday } from "./dates";
 import { planFor, RACES } from "./plan";
-import { DEFAULTS, sessionById, sideWork, timeline, totalSec, TRX, trxAlternative, trxHref, type TrxAlt } from "./trx";
+import { DEFAULTS, sessionById, sideWork, timeline, totalSec, TRX, trxAlternative, trxHref, type LoggedTrx, type TrxAlt } from "./trx";
 import type { Text, Workout } from "./types";
 
 export type ExtraKind = "strength" | "mobility";
@@ -177,7 +177,7 @@ export function asTrx(x: Extra): Extra {
     title: t(`TRX · ${s.short.en} (${rounds.en})`, `TRX · ${s.short.he} (${rounds.he})`),
     minutes: Math.round(totalSec(timeline({ ...s, rounds: alt.rounds }, set)) / 60) + (pre ? PLYO_MINUTES : 0),
     rounds: alt.rounds,
-    exercises: s.exercises.map((id) => {
+    exercises: s.items.map(({ ex: id }) => {
       const e = TRX[id];
       const sec = e.perSide ? sideWork(set.work) : set.work;
       return {
@@ -271,6 +271,9 @@ export function extrasWeek(monday: string, overrides: Record<string, Workout>, s
 
 /** A caution on strength; `legs` = keep the legs out (offer the upper body + core TRX). */
 export type Caution = Text & { legs?: boolean };
+
+/** TRX workouts stopped for pain, as skips with a niggle. */
+export const painSkips = (logs: LoggedTrx[]) => logs.filter((l) => l.stopped?.reason === "pain").map((l) => ({ date: l.date, reason: "niggle" }));
 
 /**
  * Show a caution on strength when the athlete reported illness/fever/niggle in the last 3 days

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "./dates";
-import { DEFAULTS, PREP, SESSIONS, SWITCH, TRX, adviceFor, sideWork, timeline, totalSec } from "./trx";
+import { DEFAULTS, LIMITS, PREP, REGRIP, REPS_MAX_SEC, SESSIONS, TRX, adviceFor, clockSec, customSession, itemDose, parseItems, parseTrxLog, progressAt, sideWork, suggestWork, timeline, totalSec, trxActivity, trxLogSummary, type Session } from "./trx";
 import { FLOOR, LEN, lerpPose, repPhase, skeleton, solve, type Pt } from "./trx-figure";
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+const exOf = (s: Session) => s.items.map((x) => x.ex);
 
 describe("TRX figure", () => {
   it("IK keeps limb lengths", () => {
@@ -57,34 +59,27 @@ describe("TRX content", () => {
 
   it("abs (knee tuck) and the strap-assisted sit-up are in every preset session", () => {
     for (const s of SESSIONS) {
-      expect(s.exercises, s.id).toContain("knee-tuck");
-      expect(s.exercises, s.id).toContain("situp");
+      expect(exOf(s), s.id).toContain("knee-tuck");
+      expect(exOf(s), s.id).toContain("situp");
     }
-  });
-
-  it("the sit-up is added to every own workout, but an empty pick stays empty", async () => {
-    const { customSession } = await import("./trx");
-    expect(customSession(["row", "squat"]).exercises).toEqual(["row", "squat", "situp"]);
-    expect(customSession(["situp", "row"]).exercises).toEqual(["situp", "row"]); // its place can be changed
-    expect(customSession([]).exercises).toEqual([]);
   });
 
   it("full body A and B are both full sessions of about the same length", () => {
     const a = SESSIONS.find((s) => s.id === "full")!, b = SESSIONS.find((s) => s.id === "full-b")!;
     const len = (s: typeof a) => totalSec(timeline(s, DEFAULTS));
     expect(Math.abs(len(a) - len(b))).toBeLessThan(120);
-    for (const area of ["legs", "upper", "core"]) expect(b.exercises.some((id) => TRX[id].area === area), area).toBe(true);
+    for (const area of ["legs", "upper", "core"]) expect(exOf(b).some((id) => TRX[id].area === area), area).toBe(true);
   });
 
   it("sessions only use known exercises; every session has leg work", () => {
     for (const s of SESSIONS) {
-      for (const id of s.exercises) expect(TRX[id], id).toBeDefined();
-      expect(s.exercises.some((id) => TRX[id].area === "legs"), s.id).toBe(true);
+      for (const id of exOf(s)) expect(TRX[id], id).toBeDefined();
+      expect(exOf(s).some((id) => TRX[id].area === "legs"), s.id).toBe(true);
     }
   });
 
   it("the upper-body day keeps its legs light: no more than 2 leg exercises, none of the hard single-leg ones", () => {
-    const legs = SESSIONS.find((s) => s.id === "upper")!.exercises.filter((id) => TRX[id].area === "legs");
+    const legs = exOf(SESSIONS.find((s) => s.id === "upper")!).filter((id) => TRX[id].area === "legs");
     expect(legs.length).toBeLessThanOrEqual(2);
     for (const id of ["bulgarian", "single-leg-squat", "sprinter-start", "hamstring-curl"]) expect(legs).not.toContain(id);
   });
@@ -118,8 +113,9 @@ describe("timer timeline", () => {
 
   it("total time adds up", () => {
     const set = { rounds: 1, work: 40, rest: 20, roundRest: 90 };
-    // 7 x 40 + 2 x 30 (side plank) + switch + 7 rests + prep
-    expect(totalSec(timeline(light, set))).toBe(PREP + 7 * 40 + 2 * 30 + SWITCH + 7 * 20);
+    const moves = exOf(light).slice(1).filter((id, k) => (TRX[id].rig.strapTo === "hands") !== (TRX[exOf(light)[k]].rig.strapTo === "hands")).length;
+    // 7 x 40 + 2 x 30 (side plank) + its side change + 7 rests (longer to and from the cradles) + prep
+    expect(totalSec(timeline(light, set))).toBe(PREP + 7 * 40 + 2 * 30 + 15 + 7 * 20 + moves * (REGRIP - 20));
   });
 });
 
@@ -184,25 +180,62 @@ describe("TRX as an alternative to planned strength", () => {
 });
 
 describe("own workout and rounds", () => {
-  it("custom session keeps the chosen order and drops unknown or repeated ids", async () => {
-    const { customSession } = await import("./trx");
-    const s = customSession(["row", "nope", "squat", "row", 5, "plank"], 3);
-    expect(s).toMatchObject({ id: "custom", exercises: ["row", "squat", "plank", "situp"], rounds: 3 });
-    expect(customSession("garbage").exercises).toEqual([]);
+  it("keeps the chosen order and repeats, adds nothing, and drops unknown ids", () => {
+    const s = customSession(["row", "nope", "squat", "row", "row", 5, "toString", "plank"], 3);
+    expect(s).toMatchObject({ id: "custom", items: [{ ex: "row" }, { ex: "squat" }, { ex: "row" }, { ex: "row" }, { ex: "plank" }], rounds: 3 });
+    expect(customSession("garbage").items).toEqual([]);
   });
 
-  it("an empty custom workout has no timeline", async () => {
-    const { customSession } = await import("./trx");
+  it("items: one dose each, in range, and seconds only for a hold", () => {
+    expect(parseItems([{ ex: "row", reps: 8 }, { ex: "row", sec: 45 }, { ex: "row", reps: 8, sec: 45 }, { ex: "plank", reps: 8 }, { ex: "plank", sec: 60 }, { ex: "row", reps: 0 }, { ex: "row", sec: 5 }, null]))
+      .toEqual([{ ex: "row", reps: 8 }, { ex: "row", sec: 45 }, { ex: "row", reps: 8 }, { ex: "plank" }, { ex: "plank", sec: 60 }, { ex: "row" }, { ex: "row" }]);
+    expect(parseItems(Array(40).fill("row"))).toHaveLength(LIMITS.items);
+  });
+
+  it("5 exercises x 7 rounds, with the same one back to back: every block knows its place", () => {
+    const b = timeline(customSession(["row", "row", "squat", "plank", "situp"], 7), { ...DEFAULTS, rounds: 7 });
+    const work = b.filter((x) => x.kind === "work");
+    expect(work).toHaveLength(35);
+    expect(work.slice(0, 5).map((x) => x.item)).toEqual([0, 1, 2, 3, 4]);
+    expect(work[34].round).toBe(7);
+    expect(b.filter((x) => x.kind === "round-rest")).toHaveLength(6);
+  });
+
+  it("a reps item isn't timed: its length is an estimate, its clock only a cap; own seconds are per side as written", () => {
+    const b = timeline(customSession([{ ex: "row", reps: 10 }, { ex: "pike", reps: 8 }, { ex: "lunge", reps: 8 }, { ex: "side-plank", sec: 45 }], 1), { ...DEFAULTS, rounds: 1 });
+    const work = b.filter((x) => x.kind === "work");
+    expect(work.map((x) => [x.ex, x.sec, x.reps, x.side])).toEqual([
+      ["row", 40, 10, undefined], ["pike", 40, 8, undefined], ["lunge", 32, 8, 1], ["lunge", 32, 8, 2], ["side-plank", 45, undefined, 1], ["side-plank", 45, undefined, 2],
+    ]);
+    expect(clockSec(work[0])).toBe(REPS_MAX_SEC);
+    expect(clockSec(work[4])).toBe(45);
+  });
+
+  it("more rest between the handles and the cradles, and a longer side change with a foot in the cradle", () => {
+    const b = timeline(customSession(["row", "squat", "plank", "bulgarian", "lunge"], 1), { ...DEFAULTS, rounds: 1 });
+    expect(b.filter((x) => x.kind === "rest").map((x) => x.sec)).toEqual([20, REGRIP, 20, REGRIP]);
+    expect(b.filter((x) => x.kind === "switch").map((x) => [x.ex, x.sec])).toEqual([["bulgarian", 15], ["lunge", 8]]);
+  });
+
+  it("the dose reads right in Hebrew", () => {
+    expect(itemDose({ ex: "row", reps: 8 }, "he")).toBe("8 חזרות");
+    expect(itemDose({ ex: "row", reps: 1 }, "he")).toBe("חזרה אחת");
+    expect(itemDose({ ex: "lunge", reps: 8 }, "he")).toBe("8 חזרות לכל צד");
+    expect(itemDose({ ex: "mountain-climber", reps: 10 }, "he")).toBe("10 חזרות לכל צד");
+    expect(itemDose({ ex: "mountain-climber", sec: 30 }, "he")).toBe("30 שנ'");
+    expect(itemDose({ ex: "plank", sec: 60 }, "he")).toBe("60 שנ' החזקה");
+    expect(itemDose({ ex: "row" }, "he")).toBe("");
+  });
+
+  it("an empty custom workout has no timeline", () => {
     expect(timeline(customSession([]), DEFAULTS)).toEqual([]);
   });
 
-  it("round rest names the round that is about to start, and every round has a spoken ordinal", async () => {
-    const { customSession, ROUND_WORD } = await import("./trx");
+  it("round rest names the round that is about to start", () => {
     const b = timeline(customSession(["squat", "row"], 3), { ...DEFAULTS, rounds: 3 });
     const rr = b.filter((x) => x.kind === "round-rest");
     expect(rr.map((x) => x.round)).toEqual([2, 3]);
     expect(rr.every((x) => x.ex === "squat")).toBe(true);
-    expect(ROUND_WORD.length).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -250,7 +283,7 @@ describe("TRX is the default strength workout (18 Dec 2026)", () => {
     const tue = asTrx(strengthFor("2026-12-22")!);
     expect(tue.trx).toMatchObject({ session: "full", rounds: 3, work: 40, rest: 20 });
     expect(tue.title.he).toBe("TRX · כל הגוף A (3 סבבים)");
-    expect(tue.minutes).toBe(39);
+    expect(tue.minutes).toBe(44);
     expect(tue.classic?.id).toBe("B"); // the classic session stays one tap away
     const thu = asTrx(strengthFor("2026-12-24")!);
     expect(thu.trx).toMatchObject({ session: "upper", rounds: 1 });
@@ -265,7 +298,7 @@ describe("TRX is the default strength workout (18 Dec 2026)", () => {
     const x = asTrx(strengthFor("2027-01-05")!);
     expect(x.classic?.id).toBe("B+P");
     expect(x.pre).toEqual(PLYO);
-    expect(x.minutes).toBe(39 + PLYO_MINUTES);
+    expect(x.minutes).toBe(44 + PLYO_MINUTES);
     const steps = toGarminStrength(x).workoutSegments[0].workoutSteps;
     expect(steps.slice(0, PLYO.length).map((s: { type: string }) => s.type)).toEqual(PLYO.map(() => "ExecutableStepDTO"));
     expect(steps[PLYO.length].type).toBe("RepeatGroupDTO");
@@ -318,7 +351,7 @@ describe("stopping a TRX workout early", () => {
     const p = progressAt(b, rr, b[rr].sec * 1000);
     expect(p.pct).toBe(Math.round((r1 / total) * 100));
     expect(p.round).toBe(1);
-    expect(p.plannedMinutes).toBe(39);
+    expect(p.plannedMinutes).toBe(44);
     expect(p.minutes).toBe(Math.round(b.slice(0, rr).reduce((a, x) => a + x.sec, 0) / 60));
     // Halfway through the last work block: still under 100.
     const last = b.map((x) => x.kind).lastIndexOf("work");
@@ -342,9 +375,22 @@ describe("stopping a TRX workout early", () => {
     for (const bad of [
       { ...stopped, pct: 0 }, { ...stopped, pct: 100 }, { ...stopped, pct: 33.5 },
       { ...stopped, round: 4 }, { ...stopped, round: 0 },
-      { ...stopped, plannedMinutes: 0 }, { ...stopped, plannedMinutes: 10 }, // fewer than the minutes done
+      { ...stopped, plannedMinutes: 0 },
       { ...stopped, reason: "bored" }, "x",
     ]) expect(parseTrxLog({ ...base, stopped: bad }, "2026-12-22"), JSON.stringify(bad)).toBeNull();
+  });
+
+  it("a slow workout stopped early can take longer than planned", () => {
+    const log = parseTrxLog({ ...base, minutes: 45, stopped }, "2026-12-22")!.log;
+    expect(trxLogSummary(log, "he")).toBe("נעצר אחרי 45 דק' (סבב 2/3) · מאמץ 6/10 · זמן");
+  });
+
+  it("the time really spent wins over the estimate; a reps block done slowly never counts as more than itself", () => {
+    const b = timeline(customSession([{ ex: "row", reps: 10 }, "squat"], 1), { ...DEFAULTS, rounds: 1 });
+    const p = progressAt(b, 1, 100_000, 7 * 60_000); // 200 s into 10 reps
+    expect(p.minutes).toBe(7);
+    expect(p.pct).toBe(50);
+    expect(progressAt(b, 1, REPS_MAX_SEC * 1000).pct).toBe(0);
   });
 
   it("a stopped workout never counts as easy, but a very hard one still steps down", async () => {
@@ -361,5 +407,31 @@ describe("stopping a TRX workout early", () => {
     expect(trxLogSummary(l, "he")).toBe("נעצר אחרי 14 מתוך 39 דק' (סבב 2/3) · מאמץ 6/10 · כאב");
     expect(trxLogSummary({ ...base, minutes: 39 }, "he")).toBe("TRX · כל הגוף A · 39 דק' · מאמץ 6/10");
     expect(trxLogSummary({ ...base, minutes: 39, rpe: null }, "en")).toBe("TRX · Full body A · 39 min");
+  });
+});
+
+describe("an own workout in the log (1 Jan 2027)", () => {
+  const items = [{ ex: "row", reps: 8 }, { ex: "row", reps: 8 }, { ex: "squat" }];
+  const raw = { date: "2026-12-22", session: "custom", exercises: 3, rounds: 7, work: 40, rest: 20, minutes: 30, rpe: 4, exIds: ["row", "row", "squat"], workout: { name: "  קצר ", items } };
+
+  it("keeps its name, doses and repeats, so later edits don't change the past", () => {
+    const log = parseTrxLog(raw, "2026-12-22")!.log;
+    expect(log).toMatchObject({ rounds: 7, exIds: ["row", "row", "squat"], workout: { name: "קצר", items } });
+    expect(trxLogSummary(log, "he")).toBe("TRX · קצר · 30 דק' · מאמץ 4/10");
+    const a = trxActivity(log, "2026-12-22T07:00:00", "he");
+    expect(a.name).toBe("TRX · קצר");
+    expect(a.description).toContain("חתירה TRX 8 חזרות · חתירה TRX 8 חזרות · סקוואט TRX");
+    expect(parseTrxLog({ ...raw, session: "full" }, "2026-12-22")!.log.workout).toBeUndefined();
+  });
+
+  it("the log takes everything the player allows, and nothing beyond", () => {
+    expect(parseTrxLog({ ...raw, exercises: LIMITS.items, rounds: LIMITS.rounds, minutes: LIMITS.minutes }, "2026-12-22")).not.toBeNull();
+    expect(parseTrxLog({ ...raw, rounds: LIMITS.rounds + 1 }, "2026-12-22")).toBeNull();
+  });
+
+  it("says nothing about the work time when it has reps or own times", () => {
+    const l = (date: string, workout: typeof raw.workout | null) => ({ ...raw, date, workout });
+    expect(suggestWork([l("2026-12-24", raw.workout), l("2026-12-22", raw.workout)], 40, "2026-12-26")).toBeNull();
+    expect(suggestWork([l("2026-12-24", null), l("2026-12-22", null)], 40, "2026-12-26")).toMatchObject({ dir: "up" });
   });
 });
