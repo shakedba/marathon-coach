@@ -4,7 +4,7 @@ import { DayActions } from "@/components/DayActions";
 import { Proposals } from "@/components/Proposals";
 import { Setup } from "@/components/Setup";
 import * as db from "@/lib/db";
-import { dbConfigured, loadWeek, proposalMoves } from "@/lib/data";
+import { dbConfigured, loadWeek, loadWeekDraft, proposalMoves } from "@/lib/data";
 import { addDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -24,12 +24,19 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const { w } = await searchParams;
   const ws = weekStart(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today);
   const writable = weekWritable(ws, today);
-  const [{ days, plan, overrides, strength, mobility }, proposals, extraStatus, lastSync, written] = await Promise.all([
+  const [{ days, plan, overrides, strength, mobility }, proposals, extraStatus, lastSync, draft] = await Promise.all([
     loadWeek(ws, today), db.pendingProposals(), db.extraStatusesBetween(ws, addDays(ws, 6)),
     db.kvGet<{ at: string; errors: string[] }>("last_sync"),
-    writable ? db.planWeekChoices(ws) : Promise.resolve(null),
+    writable ? loadWeekDraft(ws, today) : Promise.resolve(null),
   ]);
-  const extras = extrasWeek(ws, overrides, strength, mobility);
+  const written = !!draft?.saved;
+  const offer = draft?.outlined && !written && !draft.check.block ? draft : null;
+  // An unwritten week shows its draft, marked as one: nothing here is in the plan (or on the watch) before approval.
+  // A day already run or changed by hand shows as it is.
+  const drafted = (d: string) => (offer && d >= today && !overrides[d] && !days.find((x) => x.date === d)?.actualKm ? offer.check.week.find((x) => x.date === d) : undefined);
+  const dayHref = (d: string) => (drafted(d) ? `/plan-week?w=${ws}` : `/day/${d}`);
+  const draftTag = lang === "he" ? "הצעה" : "Draft";
+  const extras = extrasWeek(ws, overrides, { ...strength, ...offer?.strength }, mobility);
   const weekProposals = proposals.filter((p) => p.proposal.weekStart === ws);
   const moves = await proposalMoves(weekProposals, today);
   const actual = Math.round(days.reduce((s, d) => s + d.actualKm, 0) * 10) / 10;
@@ -43,13 +50,13 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <Link className="btn" href={`/week?w=${addDays(ws, 7)}`}>›</Link>
       </div>
       <div className="spread" style={{ marginBlock: 8 }}>
-        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {weekKm(plan)} {t("km")} · {t("actual")}: {actual} {t("km")}</p>
+        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {offer ? `${weekKm(days.map((d) => drafted(d.date) ?? d.plan))} ${t("km")} (${draftTag})` : `${weekKm(plan)} ${t("km")}`} · {t("actual")}: {actual} {t("km")}</p>
         <SyncStatus lastAt={lastSync?.at ?? null} error={lastSync?.errors?.length ? lastSync.errors.join("; ") : undefined} lang={lang} />
       </div>
       {writable && (
         <div className={written ? "row" : "card"} style={{ marginBlock: 8 }}>
-          {!written && <p style={{ marginTop: 0 }}>{lang === "he" ? "השבוע הזה עוד לא כתוב בתוכנית." : "This week isn't written in the plan yet."}</p>}
-          <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : (lang === "he" ? "📝 כתיבת השבוע" : "📝 Write the week")}</Link>
+          {!written && <p style={{ marginTop: 0 }}>{lang === "he" ? `השבוע הזה עוד לא בתוכנית.${offer ? ` ההצעה מוכנה: ${offer.check.km} ק"מ.` : ""}` : `This week isn't in the plan yet.${offer ? ` The draft is ready: ${offer.check.km} km.` : ""}`}</p>}
+          <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : offer ? (lang === "he" ? "לראות ולאשר" : "Review and approve") : (lang === "he" ? "📝 כתיבת השבוע" : "📝 Write the week")}</Link>
         </div>
       )}
       <Proposals items={weekProposals} lang={lang} today={today} moves={moves} />
@@ -59,9 +66,9 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
           <tbody>
             {days.map((d) => (
               <tr key={d.date} style={d.date === today ? { background: "var(--soft)" } : undefined}>
-                <td><Link className="dayrow" href={`/day/${d.date}`}>{DOW[lang][weekday(d.date)]}<div className="muted ltr">{d.date.slice(8)}/{d.date.slice(5, 7)}</div></Link></td>
+                <td><Link className="dayrow" href={dayHref(d.date)}>{DOW[lang][weekday(d.date)]}<div className="muted ltr">{d.date.slice(8)}/{d.date.slice(5, 7)}</div></Link></td>
                 <td>
-                  <Link className="dayrow" href={`/day/${d.date}`}>{d.plan.type === "rest" ? <span className="muted">{t("rest")}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
+                  <Link className="dayrow" href={dayHref(d.date)}>{d.plan.type === "rest" ? <span className="muted">{pick(lang, (drafted(d.date) ?? d.plan).title)}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
                   {d.plan.pace && <div className="muted ltr">{fmtPace(d.plan.pace[0])}-{fmtPace(d.plan.pace[1])}{d.plan.hrCap ? ` · HR≤${d.plan.hrCap}` : ""}</div>}
                   {extras[d.date].length > 0 && (
                     <div className="muted">
@@ -72,11 +79,11 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
                     </div>
                   )}
                 </td>
-                <td className="ltr">
+                <td><div className="ltr">
                   {d.actualKm > 0 ? `${d.actualKm} km` : ""}
                   {d.activities[0] && <div className="muted">{fmtPace(d.activities.reduce((s, a) => s + a.movingS, 0) / d.actualKm)}{d.activities[0].avgHr ? ` · ${Math.round(d.activities[0].avgHr)}` : ""}</div>}
-                </td>
-                <td><span className={`tag ${d.state}`}>{t(`state_${d.state}`)}</span></td>
+                </div></td>
+                <td><span className={`tag ${d.state}`}>{drafted(d.date) ? draftTag : t(`state_${d.state}`)}</span></td>
               </tr>
             ))}
           </tbody>

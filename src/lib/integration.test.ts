@@ -225,6 +225,46 @@ d("integration (postgres)", () => {
     expect(await db.planWeekChoices("2027-01-11")).toBeNull();
   });
 
+  it("next week's draft: offered from Friday until approved, again when a run is missed after that, never after the last race", async () => {
+    const { loadDefaultDraft, loadWeekDraft } = await import("./data");
+    const { addDays } = await import("./dates");
+    const ws = "2027-01-18";
+    const fri = "2027-01-15";
+    const run = (date: string, km: number) => db.upsertActivity({ id: `garmin:${date}`, source: "garmin", startLocal: `${date}T06:00:00`, date, sport: "running", name: "", distanceM: km * 1000, movingS: km * 330 });
+    for (const [i, km] of [5, 18, 5, 16, 4, 30].entries()) await run(addDays("2027-01-04", i), km);
+    // The week of 11 Jan was never written: it is judged against its own suggestion (65 km).
+    for (const [i, km] of [6, 12, 7, 14].entries()) await run(addDays("2027-01-11", i), km);
+    expect(await loadDefaultDraft("2027-01-14")).toMatchObject({ ws: "2027-01-11" });
+    const d = await loadDefaultDraft(fri);
+    expect(d).toMatchObject({ ws, saved: null, reasons: [], pendingKm: 26 });
+    expect(d!.check.km).toBe(86);
+    await db.savePlanWeek(ws, d!.choices, d!.check.week, fri);
+    expect(await loadDefaultDraft(fri)).toBeNull();
+    // Further ahead, weeks not written yet count as their outline, not as 0 km.
+    expect((await loadWeekDraft("2027-02-01", fri)).check.km).toBe(95);
+    // A hard rating after the approval is the second sign of fatigue.
+    await db.setStatus({ date: fri, status: "done", feel: 7 });
+    await db.setStatus({ date: "2027-01-16", status: "skipped", reason: "tired" });
+    expect(await loadDefaultDraft("2027-01-17")).toMatchObject({ ws, lower: true });
+    await db.clearStatus("2027-01-16");
+    await db.clearStatus(fri);
+    await run(fri, 6);
+    expect(await loadDefaultDraft("2027-01-16")).toBeNull();
+    // TRX stopped for pain after the approval.
+    await db.addTrxLog({ date: "2027-01-16", session: "full", exercises: 9, rounds: 1, work: 40, rest: 20, minutes: 9, rpe: null, stopped: { pct: 30, round: 1, plannedMinutes: 28, reason: "pain" } });
+    expect(await loadDefaultDraft("2027-01-16")).toMatchObject({ ws, lower: true });
+    await db.q("DELETE FROM trx_log WHERE date = $1", ["2027-01-16"]);
+    // The long run was cut short after the approval: 19 of 22 km.
+    await run("2027-01-16", 19);
+    expect(await loadDefaultDraft("2027-01-17")).toMatchObject({ ws, lower: true });
+    await db.setStatus({ date: "2027-01-16", status: "skipped", reason: "ill" });
+    const lower = await loadDefaultDraft("2027-01-17");
+    expect(lower).toMatchObject({ ws, lower: true, currentKm: 86 });
+    expect(lower!.check.km).toBeLessThan(65);
+    expect(await loadDefaultDraft("2027-02-26")).toBeNull();
+    expect((await loadWeekDraft("2027-03-01", "2027-02-27")).outlined).toBe(false);
+  });
+
   it("coach chats: create, update, list newest first, read back", async () => {
     const a = await db.createCoachChat("first", [{ role: "user", text: "a", images: 1 }]);
     const b = await db.createCoachChat("second", [{ role: "user", text: "b" }]);

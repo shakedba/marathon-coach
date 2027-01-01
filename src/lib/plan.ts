@@ -1,4 +1,4 @@
-import { addDays } from "./dates";
+import { addDays, weekStart } from "./dates";
 import type { PaceRange, RaceInfo, Step, Text, Workout, WorkoutType } from "./types";
 
 /** Pace zones from the original plan sheet (sec/km). */
@@ -519,6 +519,11 @@ export function buildDay(date: string, c: DayChoice): Workout {
       case "mp": return tMp(c.km, x);
     }
   })();
+  // The outline's 10 km test is a tempo day: say so, and what to aim for.
+  if (c.kind === "tempo" && x === 10 && /10 km test/.test(outlineFor(weekStart(date))?.key.en ?? "")) {
+    const pace: [number, number] = [272, 287]; // open at the fast end: a better result must not trip the watch
+    return { ...w, date, pace, steps: w.steps?.map((s) => (s.kind === "active" ? { ...s, pace } : s)), title: t("10 km test", 'מבחן 10 ק"מ'), notes: t("3 km warm-up, then 10 km at race effort, evenly. It sets the marathon pace.", '3 ק"מ חימום, ואז 10 ק"מ במאמץ מרוץ, בקצב אחיד. לפיו נקבע קצב המרתון.') };
+  }
   return { ...w, date };
 }
 

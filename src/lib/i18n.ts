@@ -25,6 +25,7 @@ const dict = {
   reason_weather: { en: "Weather", he: "מזג אוויר" },
   reason_other: { en: "Other", he: "אחר" },
   rest: { en: "Rest day", he: "יום מנוחה" },
+  notSet: { en: "Not set yet", he: "עוד לא נקבע" },
   pace: { en: "Pace", he: "קצב" },
   hrCap: { en: "HR cap", he: "תקרת דופק" },
   km: { en: "km", he: 'ק"מ' },

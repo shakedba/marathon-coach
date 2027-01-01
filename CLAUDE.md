@@ -2,6 +2,7 @@
 
 - Next.js 16 App Router + TypeScript, Postgres via `postgres` (porsager). No ORM.
 - Plan data: `src/lib/plan.ts` (approved weeks in code) plus the `plan_weeks` table (weeks the user writes and approves in the app at `/plan-week`; checks in `src/lib/week-plan.ts`, tested in `week-plan.test.ts`). Day edits (`overrides`) sit on top of both. Don't change approved workouts without the user's approval; approving in the app counts.
+- Next week's draft: from Friday (`draftMonday`) the next unwritten week is offered on the home page, `/week` and `/plan-week`, fitted to how this week is going (`adaptWeek` in `week-plan.ts`: km, effort ratings, skip reasons, the last three weeks; not pace; only ever lowers the outline, and lightens that week's TRX with it). Computed on every open (`loadWeekDraft`), never stored or sent to the watch before the athlete approves. Every rule change needs a test.
 - Rebalance rules: `src/lib/rebalance.ts`. Every rule change needs a test in `rebalance.test.ts`.
 - Never store GPS tracks or raw provider payloads. Tokens only via `encrypt()`.
 - Coach read access: `GET /api/coach/export?from=&to=` (summaries: plan, day status, activities with laps, wellness; max 120 days) with `Authorization: Bearer $COACH_READ_TOKEN` (Vercel env, ≥24 chars; unset = off). Read-only — keep it that way.
@@ -14,7 +15,7 @@
 
 Applies to every code change, whatever its size, and is never skipped or bypassed:
 
-1. **Plan first, with the experts.** Before writing code, take the plan to every relevant expert, at the most senior level. Always a **technical product** expert and a **technical UX** expert; add engineering, security/privacy, data or others as the change needs.
+1. **Plan first, with the experts.** Before writing code, take the plan to all five experts, at the most senior level, each as a separate reviewer: **technology**, **UX design**, **product**, **running coach** and **TRX coach** (set by the owner, 1 Jan 2027: always all five, in every development). Add security/privacy, data or others as the change needs. Each one must explicitly approve; fix what they find and go back to whoever didn't approve. No code before all five approve.
 2. **Review the finished code with them again** before asking to merge. Verify their findings, fix the real ones, and tell the owner what was not adopted and why.
 3. **The code must be efficient, minimal and clean**: no more than the change needs, reusing what exists.
 4. **No regressions and no conflicts**: tests and checks pass, and the change is checked against `main` and the other open PRs.
