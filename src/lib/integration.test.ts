@@ -231,6 +231,7 @@ d("integration (postgres)", () => {
     const ws = "2027-01-18";
     const fri = "2027-01-15";
     const run = (date: string, km: number) => db.upsertActivity({ id: `garmin:${date}`, source: "garmin", startLocal: `${date}T06:00:00`, date, sport: "running", name: "", distanceM: km * 1000, movingS: km * 330 });
+    for (const [i, km] of [5, 18, 5, 16, 4, 30].entries()) await run(addDays("2027-01-04", i), km);
     // The week of 11 Jan was never written: it is judged against its own suggestion (65 km).
     for (const [i, km] of [6, 12, 7, 14].entries()) await run(addDays("2027-01-11", i), km);
     expect(await loadDefaultDraft("2027-01-14")).toMatchObject({ ws: "2027-01-11" });
@@ -239,6 +240,9 @@ d("integration (postgres)", () => {
     expect(d!.check.km).toBe(86);
     await db.savePlanWeek(ws, d!.choices, d!.check.week, fri);
     expect(await loadDefaultDraft(fri)).toBeNull();
+    // The long run was cut short after the approval: 19 of 22 km.
+    await run("2027-01-16", 19);
+    expect(await loadDefaultDraft("2027-01-17")).toMatchObject({ ws, lower: true });
     await db.setStatus({ date: "2027-01-16", status: "skipped", reason: "ill" });
     const lower = await loadDefaultDraft("2027-01-17");
     expect(lower).toMatchObject({ ws, lower: true, currentKm: 86 });

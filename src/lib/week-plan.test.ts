@@ -55,7 +55,7 @@ describe("weeks written in the app", () => {
     cs[5] = { kind: "long", km: 30 };
     const w = ok(cs).warnings.map((x) => x.en).join(" | ");
     expect(w).toMatch(/outline/);
-    expect(w).toMatch(/Up \d+ km on last week/);
+    expect(w).toMatch(/Up \d+ km on the week before/);
     expect(w).toMatch(/Longest run 30 km, 7 km more/);
     expect(w).toMatch(/Two hard days in a row \(28\/12, 29\/12\)/);
     expect(w).toMatch(/4 hard days/);
@@ -185,5 +185,77 @@ describe("the draft fits the week before it", () => {
     const d = draft([6, 12, 0, 0, 6, 26]);
     const check = (adapted: boolean) => checkWeek(W4, d.choices, plan, planWeek(W4, {}), W4, adapted).warnings.some((x) => /outline/.test(x.en));
     expect([check(true), check(false)]).toEqual([false, true]);
+  });
+
+  // Expert review, 1 Jan 2027: each case below is one a coach wouldn't have signed.
+  it("keeps a real long run in a short week: 35 of 70 km, and a missed long run", () => {
+    const half = draft([3, 6, 3, 7, 3, 13]);
+    expect(total(half.choices)).toBeLessThanOrEqual(39);
+    expect(half.choices[5].km).toBe(13);
+    const missed = draft([6, 12, 6, 14, 6, 0]);
+    expect(missed.choices[5].km).toBe(17);
+    for (let pct = 30; pct <= 100; pct += 5) {
+      const d = draft(full.map((km) => (km * pct) / 100));
+      expect(d.choices[5].km, `${pct}%`).toBe(Math.max(...d.choices.map((c) => c.km)));
+    }
+  });
+  it("after an illness, a fever or pain the other days are short too; after a fever the long run is 16 at most", () => {
+    for (const [reason, max] of [["ill", 10], ["niggle", 10], ["fever", 8]] as const) {
+      const d = draft(full, status(6, { status: "skipped", reason }));
+      expect(Math.max(...d.choices.filter((_, i) => i !== 5).map((c) => c.km)), reason).toBeLessThanOrEqual(max);
+      if (reason === "fever") expect(d.choices[5].km).toBeLessThanOrEqual(16);
+    }
+    expect(draft(full, status(6, { status: "skipped", reason: "ill" })).reasons.map((r) => r.en).join(" ")).toMatch(/24 hours without symptoms/);
+  });
+  it("within 21 days of the race the week never goes over what was run", () => {
+    for (const [monday, kms] of [["2027-02-08", [10, 12, 0, 14, 0, 24]], ["2027-02-15", [6, 8, 0, 8, 0, 18]]] as const) {
+      expect(total(draft([...kms], {}, monday, monday).choices), monday).toBeLessThanOrEqual(kms.reduce((a: number, b) => a + b, 0));
+    }
+  });
+  it("a week with no runs gives a small easy week, not an empty one", () => {
+    const d = draft([0, 0, 0, 0, 0, 0]);
+    expect(total(d.choices)).toBeGreaterThan(15);
+    expect(total(d.choices)).toBeLessThanOrEqual(23);
+    expect(d.choices.every((c) => ["rest", "easy", "recovery", "long"].includes(c.kind))).toBe(true);
+    expect(d.reasons[0].en).toMatch(/sync first/);
+  });
+  it("looks back three weeks: a normal cutback after a low week doesn't release the full build week", () => {
+    const cut = suggestWeek("2027-01-11", plan).map((c, i) => buildDay(addDays("2027-01-11", i), c));
+    const days = matchWeek(cut, [], {}, "2027-01-18").map((d, i) => ({ ...d, actualKm: cut[i].km }));
+    const after = (km: number, longest: number) => adaptWeek("2027-01-18", suggestWeek("2027-01-18", cut), days, "2027-01-18", [{ monday: W28, km: 70, longest: 26 }, { monday: W4, km, longest }]);
+    expect(total(after(78, 30).choices)).toBe(86);
+    expect(after(78, 30).reasons).toEqual([]);
+    const low = after(50, 20);
+    expect(total(low.choices)).toBeLessThanOrEqual(78); // 12% over 70
+    expect(low.choices[5].km).toBeLessThanOrEqual(29); // 3 km over 26
+    expect(low.reasons.map((r) => r.en).join(" ")).toMatch(/last 3 weeks was 70 km/);
+  });
+  it("says why only when something is lower than the outline", () => {
+    const cut = suggestWeek(W4, plan).map((c, i) => buildDay(addDays(W4, i), c));
+    const days = matchWeek(cut, [], {}, "2027-01-11").map((d, i) => ({ ...d, actualKm: [5, 18, 5, 16, 4, 27][i] ?? 0 })); // 75 of 78
+    expect(adaptWeek("2027-01-11", suggestWeek("2027-01-11", cut), days, "2027-01-11").reasons).toEqual([]);
+  });
+  it("the 10 km test of 25 Jan is in the week, named as the test", () => {
+    const c = suggestWeek("2027-01-25", plan);
+    expect(c[1]).toEqual({ kind: "tempo", km: 14, x: 10 });
+    expect(total(c)).toBe(80);
+    expect(buildDay("2027-01-26", c[1]).title.en).toBe("10 km test");
+    expect(buildDay("2027-02-02", c[1]).title.en).toMatch(/tempo/);
+  });
+  it("TRX gets lighter with the week, never heavier", () => {
+    const tue = "2027-01-05";
+    const thu = "2027-01-07";
+    expect(draft(full).strength).toEqual({});
+    expect(draft([6, 12, 0, 12, 6, 26]).strength).toEqual({}); // a small cut
+    expect(draft([6, 0, 0, 14, 0, 0]).strength).toEqual({ [tue]: "A" });
+    expect(draft(full, status(3, { status: "skipped", reason: "ill" })).strength).toEqual({ [tue]: "A1" });
+    expect(draft(full, status(6, { status: "skipped", reason: "fever" })).strength).toEqual({ [tue]: null });
+    expect(draft(full, status(6, { status: "skipped", reason: "niggle" })).strength).toEqual({ [tue]: null, [thu]: null });
+    const days = matchWeek(plan, full.map((km, i) => run(i, km)), status(6, { status: "skipped", reason: "ill" }), W4);
+    expect(adaptWeek(W4, suggestWeek(W4, plan), days, W4, [], { [tue]: null }).strength).toEqual({});
+  });
+  it("the outline's own build weeks don't warn about their size or their long run's share", () => {
+    const w = checkWeek(W4, draft(full).choices, plan, planWeek(W4, {}), W4).warnings.map((x) => x.en).join(" ");
+    expect(w).not.toMatch(/Up |over 35%/);
   });
 });

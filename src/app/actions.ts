@@ -2,12 +2,12 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import * as db from "@/lib/db";
-import { weekStart } from "@/lib/dates";
+import { addDays, todayLocal, weekStart } from "@/lib/dates";
+import { strengthOn, strengthSession } from "@/lib/extras";
 import { planWeek } from "@/lib/plan";
 import { proposeRebalance } from "@/lib/rebalance";
 import { parseSkip } from "@/lib/skip";
 import { garminClient, persistGarmin, pushWorkouts, syncAll } from "@/lib/sync";
-import { todayLocal, addDays } from "@/lib/dates";
 import { applyEdit, parseOp } from "@/lib/edit";
 import { applyStrengthEdit, parseStrengthOp } from "@/lib/strength-edit";
 import { applyMobilityMove } from "@/lib/mobility-move";
@@ -183,6 +183,14 @@ export async function saveWeek(form: FormData): Promise<{ ok: boolean; message?:
   const r = checkWeek(ws, choices, planWeek(addDays(ws, -7), prevOv), planWeek(ws, curOv), today);
   if (r.block) return { ok: false, message: r.block[lang] };
   await db.savePlanWeek(ws, choices, r.week, today);
+  // TRX made lighter with the week, as shown and approved: only on days that have a session.
+  const sov = await db.strengthOverridesBetween(ws, addDays(ws, 6));
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(ws, i);
+    const v = form.get(`s${i}`);
+    if (d < today || typeof v !== "string" || !strengthOn(d, sov)) continue;
+    if (v === "none" || strengthSession(d, v)) await db.setStrengthOverride(d, v === "none" ? null : v);
+  }
   const pushed = await repushGarmin();
   revalidatePath("/", "layout");
   return pushed ? { ok: true } : { ok: true, message: lang === "he" ? "השבוע נשמר. השעון יתעדכן בסנכרון הבא." : "Week saved. The watch will update at the next sync." };

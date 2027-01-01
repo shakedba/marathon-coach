@@ -2,8 +2,10 @@ import Link from "next/link";
 import { saveWeek } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { Setup } from "@/components/Setup";
+import { StaleGuard } from "@/components/StaleGuard";
 import { dbConfigured, loadWeekDraft } from "@/lib/data";
 import { addDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
+import { asTrx, strengthOn, type StrengthOverrides } from "@/lib/extras";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { DAY_KINDS, outlineFor, type DayChoice } from "@/lib/plan";
@@ -51,8 +53,15 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
   const savedChoices = Array.isArray(saved?.choices) && saved.choices.length === 7 ? (saved.choices as (DayChoice | null)[]) : null;
   const showDraft = draft.outlined && !preview && (!savedChoices || sp.draft === "1");
   const choices: (DayChoice | null)[] = preview ? fromForm : showDraft ? draft.choices : draft.choices.map((c, i) => savedChoices?.[i] ?? c);
-  const check = preview ? checkWeek(ws, choices, prev, current, today) : showDraft ? draft.check : null;
+  const check = preview ? checkWeek(ws, choices, prev, current, today, false, draft.peak) : showDraft ? draft.check : null;
   const outline = outlineFor(ws);
+
+  // TRX that gets lighter with the week, approved together with it. Not when only re-editing an approved week.
+  const lighter = Object.entries(showDraft || (preview && !saved) ? draft.strength : {});
+  const trxTitle = (d: string, sov: StrengthOverrides) => {
+    const x = strengthOn(d, sov);
+    return x ? pick(lang, asTrx(x).title) : he ? "בלי TRX" : "No TRX";
+  };
 
   const field = (name: string, i: number) => `${name}${i}`;
 
@@ -72,8 +81,7 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
               <ul className="changes">
                 {draft.reasons.length
                   ? draft.reasons.map((r, i) => <li key={i}>{pick(lang, r)}</li>)
-                  : <li>{he ? "השבוע לפי התוכנית, אז אין שינוי." : "The week is on plan, so nothing changes."}</li>}
-                {outline && /test/i.test(outline.key.en) && <li>{he ? "בתוכנית הכללית יש מבחן השבוע. הוא לא נכלל בהצעה." : "The outline has a test this week. It isn't in this draft."}</li>}
+                  : <li>{he ? "לפי המרחק, המאמץ והדילוגים אין צורך בשינוי." : "By distance, effort and skips, no change is needed."}</li>}
               </ul>
               {draft.pendingKm > 0 && <p className="cue">{he ? `עוד לא רצת ${draft.pendingKm} ק"מ מהשבוע שלפניו. ההצעה מניחה שתרוץ אותם, ותתעדכן אם לא.` : `${draft.pendingKm} km of the week before are still to run. The draft assumes you'll run them and updates if you don't.`}</p>}
             </>
@@ -87,6 +95,9 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
                     {w.pace && <> <span className="muted">·</span> <span className="muted ltr">{fmtPace(w.pace[0])}-{fmtPace(w.pace[1])}{w.hrCap ? ` · HR≤${w.hrCap}` : ""}</span></>}
                     {w.date < today && <span className="muted"> ({he ? "עבר, נשאר כמו שהיה" : "past, kept"})</span>}
                   </li>
+                ))}
+                {lighter.map(([d, id]) => (
+                  <li key={`trx-${d}`}>💪 <span className="muted">{dm(d)}:</span> <b><bdi dir={he ? "rtl" : "ltr"}>{trxTitle(d, { [d]: id })}</bdi></b> <span className="muted">{he ? "במקום" : "instead of"} <bdi dir={he ? "rtl" : "ltr"}>{trxTitle(d, draft.sov)}</bdi></span></li>
                 ))}
               </ul>
               <p><b>{check.km} {t("km")}</b>{check.target ? <span className="muted"> · {he ? "בתוכנית הכללית" : "outline"} {check.target} {t("km")}</span> : null}{showDraft && saved ? <span className="muted"> · {he ? `במקום ${draft.currentKm} ק"מ שאישרת` : `instead of the ${draft.currentKm} km you approved`}</span> : null}</p>
@@ -106,8 +117,11 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
                   {c.x != null && <input type="hidden" name={field("x", i)} value={c.x} />}
                 </span>
               ))}
-              <p className="muted">{he ? "אחרי האישור השבוע נכנס לתוכנית ונשלח לשעון. שינויים שעשית ביום בודד בשבוע הזה (מהיום והלאה) מתבטלים. האישור הוא לימים שמופיעים כאן: שינית משהו למטה? קודם לבדוק שוב." : "Once approved the week joins the plan and goes to the watch. Single-day edits in this week (from today on) are dropped. This approves the days shown here: changed something below? Check again first."}</p>
-              <SubmitButton primary pendingLabel={t("fb_saving")}>{check.warnings.length && !showDraft ? (he ? "לאשר בכל זאת" : "Approve anyway") : (he ? "לאשר את השבוע" : "Approve the week")}</SubmitButton>
+              {lighter.map(([d, id]) => <input key={d} type="hidden" name={`s${days.indexOf(d)}`} value={id ?? "none"} />)}
+              <p className="muted">{he ? "אחרי האישור השבוע נכנס לתוכנית ונשלח לשעון. שינויים שעשית ביום בודד בשבוע הזה (מהיום והלאה) מתבטלים." : "Once approved the week joins the plan and goes to the watch. Single-day edits in this week (from today on) are dropped."}</p>
+              <StaleGuard key={JSON.stringify(choices)} form="week-form" note={he ? 'יש שינויים שלא נבדקו. ללחוץ על "לבדוק שוב" למטה לפני האישור.' : 'There are unchecked changes. Tap "Check again" below before approving.'}>
+                <SubmitButton primary pendingLabel={t("fb_saving")}>{check.warnings.length && !showDraft ? (he ? "לאשר בכל זאת" : "Approve anyway") : (he ? "לאשר את השבוע" : "Approve the week")}</SubmitButton>
+              </StaleGuard>
             </ActionForm>
           )}
         </div>
@@ -122,7 +136,7 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
 
       <details className="card" open={!showDraft}>
       <summary><b>{he ? "לשנות ימים" : "Change days"}</b></summary>
-      <form action="/plan-week#preview" method="GET" aria-labelledby="week-form-title">
+      <form id="week-form" action="/plan-week#preview" method="GET" aria-labelledby="week-form-title">
         <h2 id="week-form-title">{check ? (he ? "לשנות ולבדוק שוב" : "Change and check again") : (he ? "הימים" : "The days")}</h2>
         <input type="hidden" name="w" value={ws} />
         <input type="hidden" name="preview" value="1" />

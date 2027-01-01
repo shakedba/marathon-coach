@@ -32,10 +32,11 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const written = !!draft?.saved;
   const offer = draft?.outlined && !written && !draft.check.block ? draft : null;
   // An unwritten week shows its draft, marked as one: nothing here is in the plan (or on the watch) before approval.
-  const drafted = (d: string) => (offer && d >= today ? offer.check.week.find((x) => x.date === d) : undefined);
+  // A day already run or changed by hand shows as it is.
+  const drafted = (d: string) => (offer && d >= today && !overrides[d] && !days.find((x) => x.date === d)?.actualKm ? offer.check.week.find((x) => x.date === d) : undefined);
   const dayHref = (d: string) => (drafted(d) ? `/plan-week?w=${ws}` : `/day/${d}`);
   const draftTag = lang === "he" ? "הצעה" : "Draft";
-  const extras = extrasWeek(ws, overrides, strength, mobility);
+  const extras = extrasWeek(ws, overrides, { ...strength, ...offer?.strength }, mobility);
   const weekProposals = proposals.filter((p) => p.proposal.weekStart === ws);
   const moves = await proposalMoves(weekProposals, today);
   const actual = Math.round(days.reduce((s, d) => s + d.actualKm, 0) * 10) / 10;
@@ -49,7 +50,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <Link className="btn" href={`/week?w=${addDays(ws, 7)}`}>›</Link>
       </div>
       <div className="spread" style={{ marginBlock: 8 }}>
-        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {offer ? `${offer.check.km} ${t("km")} (${draftTag})` : `${weekKm(plan)} ${t("km")}`} · {t("actual")}: {actual} {t("km")}</p>
+        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {offer ? `${weekKm(days.map((d) => drafted(d.date) ?? d.plan))} ${t("km")} (${draftTag})` : `${weekKm(plan)} ${t("km")}`} · {t("actual")}: {actual} {t("km")}</p>
         <SyncStatus lastAt={lastSync?.at ?? null} error={lastSync?.errors?.length ? lastSync.errors.join("; ") : undefined} lang={lang} />
       </div>
       {writable && (
@@ -78,10 +79,10 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
                     </div>
                   )}
                 </td>
-                <td className="ltr">
+                <td><div className="ltr">
                   {d.actualKm > 0 ? `${d.actualKm} km` : ""}
                   {d.activities[0] && <div className="muted">{fmtPace(d.activities.reduce((s, a) => s + a.movingS, 0) / d.actualKm)}{d.activities[0].avgHr ? ` · ${Math.round(d.activities[0].avgHr)}` : ""}</div>}
-                </td>
+                </div></td>
                 <td><span className={`tag ${d.state}`}>{drafted(d.date) ? draftTag : t(`state_${d.state}`)}</span></td>
               </tr>
             ))}
