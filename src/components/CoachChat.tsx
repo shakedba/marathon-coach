@@ -131,7 +131,7 @@ export function CoachChat({ lang, open, bar, onState }: { lang: Lang; open: bool
     let ok = !!res?.ok && !!data?.turns;
     // The connection dropped (a locked phone): the message may be saved and its answer on the way. Look for it, for as
     // long as the server may still be working on it, before offering to send it again.
-    while (!ok && !res?.ok && (!data || !data.error)) {
+    while (!ok && (!data || !data.error)) {
       const now = await fetchChat(id ?? "latest").catch(() => null);
       const asked = now?.turns.findLast((t) => t.role === "user");
       const mine = id ? true : !!msg && asked?.text === msg && !chats.some((c) => c.id === now?.id);

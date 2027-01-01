@@ -46,7 +46,8 @@ export function CoachBubble({ lang }: { lang: Lang }) {
   const load = () => import("./CoachChat").then((m) => setChat({ View: m.CoachChat }));
   const again = () => {
     setChat(null);
-    load().catch(() => location.reload()); // e.g. a page left open since before an update
+    // Still failing with a connection: a page left open since before an update. Without one, a reload would lose the page.
+    load().catch(() => (navigator.onLine ? location.reload() : setChat("failed")));
   };
   const show = () => {
     if (!chat) load().catch(() => setChat("failed"));
