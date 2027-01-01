@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { saveWeek } from "@/app/actions";
+import { Fragment } from "react";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { Setup } from "@/components/Setup";
 import { StaleGuard } from "@/components/StaleGuard";
+import * as db from "@/lib/db";
 import { dbConfigured, loadWeekDraft } from "@/lib/data";
 import { addDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { asTrx, strengthOn, type StrengthOverrides } from "@/lib/extras";
@@ -46,7 +48,7 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const draft = await loadWeekDraft(ws, today);
+  const [draft, edited] = await Promise.all([loadWeekDraft(ws, today), db.editedDatesBetween(ws < today ? today : ws, days[6])]);
   const { saved, current, prev } = draft;
   const preview = sp.preview === "1";
   const fromForm = days.map((d, i) => (d < today ? null : parseChoice(sp[`t${i}`], sp[`k${i}`], sp[`x${i}`])));
@@ -118,7 +120,10 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
                 </span>
               ))}
               {lighter.map(([d, id]) => <input key={d} type="hidden" name={`s${days.indexOf(d)}`} value={id ?? "none"} />)}
-              <p className="muted">{he ? "אחרי האישור השבוע נכנס לתוכנית ונשלח לשעון. שינויים שעשית ביום בודד בשבוע הזה (מהיום והלאה) מתבטלים." : "Once approved the week joins the plan and goes to the watch. Single-day edits in this week (from today on) are dropped."}</p>
+              <p className="muted">{he ? "אחרי האישור השבוע נכנס לתוכנית ונשלח לשעון." : "Once approved the week joins the plan and goes to the watch."}</p>
+              {edited.size > 0 && (
+                <div className="banner">⚠️ {he ? "השינויים שעשית בימים האלה יתבטלו: " : "Your changes to these days will be dropped: "}{[...edited].sort().map((d, i) => <Fragment key={d}>{i > 0 && ", "}{dm(d)}</Fragment>)}</div>
+              )}
               <StaleGuard key={JSON.stringify(choices)} form="week-form" note={he ? 'יש שינויים שלא נבדקו. ללחוץ על "לבדוק שוב" למטה לפני האישור.' : 'There are unchecked changes. Tap "Check again" below before approving.'}>
                 <SubmitButton primary pendingLabel={t("fb_saving")}>{check.warnings.length && !showDraft ? (he ? "לאשר בכל זאת" : "Approve anyway") : (he ? "לאשר את השבוע" : "Approve the week")}</SubmitButton>
               </StaleGuard>

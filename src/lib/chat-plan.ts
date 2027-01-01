@@ -37,6 +37,15 @@ export interface ChatCheck {
   weeks: { weekStart: string; before: number; after: number }[];
 }
 
+/**
+ * The card the athlete approves still says what would be saved: the same days, before and after, and the same warnings.
+ * Week totals may differ (another proposal approved in the same week).
+ */
+export function sameCard(shown: Pick<ChatCheck, "lines" | "warnings">, now: Pick<ChatCheck, "lines" | "warnings">): boolean {
+  const key = (c: Pick<ChatCheck, "lines" | "warnings">) => JSON.stringify([c.lines.map((l) => [l.date, l.before.he, l.after.he]), c.warnings.map((w) => w.he)]);
+  return key(shown) === key(now);
+}
+
 const isDate = (v: unknown): v is string => typeof v === "string" && ISO.test(v) && !Number.isNaN(Date.parse(v));
 
 /** Read changes from untrusted input (the model's tool call, or the approve button). Null if any entry is malformed. */

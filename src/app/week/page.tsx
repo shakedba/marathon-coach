@@ -15,7 +15,6 @@ import { weekWritable } from "@/lib/week-plan";
 import { StatusMark } from "@/components/StatusMark";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // an answer also updates the watch
 
 export default async function WeekPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
   const lang = await getLang();

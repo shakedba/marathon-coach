@@ -10,6 +10,16 @@ import { planWeek } from "@/lib/plan";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
+/** A stored chat and the list of chats: `c` = an id, "new" (an empty one) or the latest. Signed-in only, like POST. */
+export async function GET(req: Request) {
+  if (!dbConfigured()) return NextResponse.json({ error: "no database" }, { status: 503 });
+  const c = new URL(req.url).searchParams.get("c");
+  const chats = await db.coachChats(30);
+  const id = c === "new" ? null : Number.isSafeInteger(Number(c)) && Number(c) > 0 ? Number(c) : chats[0]?.id ?? null;
+  const chat = id ? await db.getCoachChat(id) : null;
+  return NextResponse.json({ id: chat?.id ?? null, turns: chat?.turns ?? [], chats });
+}
+
 /**
  * Coach chat (signed-in only: not in the proxy's public list). Takes one message (text and up to 3 screenshots)
  * for a stored chat or a new one. The message is saved before the model is called and the reply after it, so a

@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { answerChatProposal } from "@/app/actions";
 import { addUserTurn, MAX_IMAGE_CHARS, MAX_IMAGES, MAX_TEXT, type ChatSummary, type StoredTurn } from "@/lib/chat-store";
 import type { ChatImage } from "@/lib/coach-chat";
 import { shrinkImage } from "@/lib/shrink-image";
 import type { Lang } from "@/lib/types";
-import { useToast } from "./Toast";
 
 /** A stored turn plus, in this tab only, previews of the screenshots sent with it. */
 type Turn = StoredTurn & { thumbs?: string[] };
@@ -21,23 +20,69 @@ function withThumbs(server: StoredTurn[], thumbs: string[]): Turn[] {
   return server.map((t, i) => (i === at && thumbs.length ? { ...t, thumbs } : t));
 }
 
-export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; chatId: number | null; initialTurns: StoredTurn[]; chats: ChatSummary[] }) {
+type Loaded = { id: number | null; turns: StoredTurn[]; chats: ChatSummary[] };
+async function fetchChat(c: number | "latest" | "new"): Promise<Loaded> {
+  const res = await fetch(`/api/coach/chat?c=${c}`, { cache: "no-store" });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+/** The longest the server works on an answer (maxDuration of the chat route). */
+const ANSWER_MS = 125_000;
+
+/** What the bubble shows while the sheet is closed. */
+export type ChatState = "busy" | "answer" | "failed" | null;
+
+/**
+ * Coach chat: plan changes in words. Claude proposes, the athlete approves here; nothing changes without the tap.
+ * Opens the latest stored chat. Stays mounted while the sheet is closed, so a draft and a running answer are kept.
+ * `bar`: the place in the sheet's header for "New chat". Messages go on a line above the form: toasts are behind the sheet.
+ */
+export function CoachChat({ lang, open, bar, onState }: { lang: Lang; open: boolean; bar: HTMLElement | null; onState: (s: ChatState) => void }) {
   const he = lang === "he";
-  const toast = useToast();
   const router = useRouter();
-  const [id, setId] = useState(chatId);
-  const [turns, setTurns] = useState<Turn[]>(initialTurns);
+  const [load, setLoad] = useState<"loading" | "failed" | "ready">("loading");
+  const [id, setId] = useState<number | null>(null);
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<Pending[]>([]);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [applying, setApplying] = useState<number | null>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
+  const wanted = useRef<number | "latest" | "new">("latest");
+  const list = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const locked = busy || applying !== null || load !== "ready";
+  const fail = (text: string) => setNote({ bad: true, text });
 
+  async function show(c: number | "latest" | "new") {
+    wanted.current = c;
+    setLoad("loading");
+    setNote(null);
+    try {
+      const d = await fetchChat(c);
+      if (wanted.current !== c) return;
+      setId(d.id);
+      setTurns(d.turns);
+      setChats(d.chats);
+      setLoad("ready");
+    } catch {
+      if (wanted.current === c) setLoad("failed");
+    }
+  }
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
-  }, [turns]);
+    show("latest");
+  }, []);
+
+  // To the start of the newest answer, else to the end. Only the list scrolls; a closed sheet has no size, so again on opening.
+  useEffect(() => {
+    const el = list.current;
+    if (!el || !open) return;
+    const answer = turns.at(-1)?.role === "assistant" ? el.querySelector<HTMLElement>(".chat-log > li:last-child") : null;
+    el.scrollTop = answer ? el.scrollTop + answer.getBoundingClientRect().top - el.getBoundingClientRect().top - 8 : el.scrollHeight;
+  }, [turns.length, id, busy, open, load]);
 
   async function addFiles(list: FileList | null) {
     const files = [...(list ?? [])].filter((f) => f.type.startsWith("image/")).slice(0, MAX_IMAGES - pending.length);
@@ -54,7 +99,7 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
       }
       setPending((p) => [...p, ...out].slice(0, MAX_IMAGES));
     } catch {
-      toast("error", he ? "לא הצלחתי לקרוא את התמונה." : "Couldn't read the image.");
+      fail(he ? "לא הצלחתי לקרוא את התמונה." : "Couldn't read the image.");
     } finally {
       setReading(false);
       if (file.current) file.current.value = "";
@@ -67,62 +112,70 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
 
   async function send(text: string, imgs: Pending[] = pending) {
     const msg = text.trim();
-    if ((!msg && imgs.length === 0) || busy || reading) return;
+    if ((!msg && imgs.length === 0) || locked || reading) return;
     const before = turns;
+    const started = Date.now();
     const thumbs = imgs.map((p) => p.url);
     setTurns(withThumbs(addUserTurn(turns, msg, imgs.length, new Date().toISOString()), thumbs));
     setDraft("");
     setPending([]);
+    setNote(null);
     setBusy(true);
-    try {
-      const res = await fetch("/api/coach/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chatId: id, text: msg, images: imgs.map(({ mediaType, data }) => ({ mediaType, data })) }),
-      });
-      const data = (await res.json().catch(() => null)) as { chatId?: number; turns?: StoredTurn[]; error?: string } | null;
-      if (data?.chatId && data.chatId !== id) {
-        setId(data.chatId);
-        window.history.replaceState(null, "", `/coach?c=${data.chatId}`);
-      }
-      if (!res.ok || !data?.turns) {
-        // The message may be saved without an answer: show the server's copy, and keep the draft so sending again is one tap.
-        setTurns(data?.turns ? withThumbs(data.turns, thumbs) : before);
-        setDraft(msg);
-        setPending(imgs);
-        throw new Error(data?.error ?? String(res.status));
-      }
-      setTurns(withThumbs(data.turns, thumbs));
-    } catch (e) {
-      const err = e instanceof Error ? e.message : "";
-      toast(
-        "error",
+    onState("busy");
+    const res = await fetch("/api/coach/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chatId: id, text: msg, images: imgs.map(({ mediaType, data }) => ({ mediaType, data })) }),
+    }).catch(() => null);
+    let data = (await res?.json().catch(() => null)) as { chatId?: number; turns?: StoredTurn[]; error?: string } | null;
+    let ok = !!res?.ok && !!data?.turns;
+    // The connection dropped (a locked phone): the message may be saved and its answer on the way. Look for it, for as
+    // long as the server may still be working on it, before offering to send it again.
+    while (!ok && (!data || !data.error)) {
+      const now = await fetchChat(id ?? "latest").catch(() => null);
+      const asked = now?.turns.findLast((t) => t.role === "user");
+      const mine = id ? true : !!msg && asked?.text === msg && !chats.some((c) => c.id === now?.id);
+      if (!now?.id || !mine || now.turns.length <= before.length) break;
+      data = { chatId: now.id, turns: now.turns };
+      ok = now.turns.at(-1)?.role === "assistant";
+      if (ok || Date.now() - started > ANSWER_MS) break;
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+    if (data?.chatId) setId(data.chatId);
+    setTurns(data?.turns ? withThumbs(data.turns, thumbs) : before);
+    if (!ok) {
+      // Keep the draft, so sending again is one tap.
+      setDraft(msg);
+      setPending(imgs);
+      const err = data?.error;
+      fail(
         err === "busy" ? (he ? "המאמן עמוס, לנסות שוב בעוד דקה." : "The coach is busy, try again in a minute.")
           : err === "full" ? (he ? "השיחה ארוכה מדי. לפתוח שיחה חדשה." : "This chat is too long. Start a new one.")
+          : err === "not found" ? (he ? "השיחה הזו נמחקה. לפתוח שיחה חדשה." : "This chat was deleted. Start a new one.")
           : err === "too large" ? (he ? "התמונות גדולות מדי. לנסות פחות תמונות." : "The images are too large. Try fewer.")
           : he ? "השליחה נכשלה. לנסות שוב." : "Sending failed. Try again.",
       );
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
+    onState(ok ? "answer" : "failed");
   }
 
   async function decide(i: number, approve: boolean) {
-    if (!id || !turns[i].proposal) return;
+    if (!id || locked) return;
+    // The sheet may have been closed meanwhile: the bubble shows it too.
+    const failed = (text?: string) => { fail(text ?? (he ? "השינוי לא נשמר." : "The change wasn't saved.")); onState("failed"); };
     setApplying(i);
+    setNote(null);
     try {
       const r = await answerChatProposal(id, i, approve);
-      if (!r.ok) {
-        toast("error", r.message ?? (he ? "השינוי לא נשמר." : "The change wasn't saved."));
-        return;
-      }
+      if (!r.ok) return failed(r.message);
       if (approve) {
-        toast("success", r.message ?? (he ? "התוכנית עודכנה ונשלחה לשעון." : "Plan updated and sent to the watch."));
+        setNote({ bad: false, text: r.message ?? (he ? "התוכנית עודכנה ונשלחה לשעון." : "Plan updated and sent to the watch.") });
         router.refresh();
       }
       setTurns((ts) => ts.map((t, j) => (j === i ? { ...t, decision: approve ? "approved" : "dismissed" } : t)));
     } catch {
-      toast("error", he ? "השינוי לא נשמר." : "The change wasn't saved.");
+      failed();
     } finally {
       setApplying(null);
     }
@@ -137,17 +190,19 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
   const others = chats.filter((c) => c.id !== id);
 
   return (
-    <div className="chat">
-      <div className="row chat-bar">
-        <button type="button" disabled={busy || (!id && turns.length === 0)} onClick={() => router.push("/coach?c=new")}>{he ? "שיחה חדשה" : "New chat"}</button>
-      </div>
+    <>
+      {bar && createPortal(<button type="button" disabled={busy || applying !== null || load === "loading" || (load === "ready" && !id && turns.length === 0)} onClick={() => show("new")}>{he ? "שיחה חדשה" : "New chat"}</button>, bar)}
+      <div className="chat-scroll" ref={list}>
+      {load === "loading" && <p className="muted"><span className="spinner" aria-hidden /> {he ? "טוען את השיחה…" : "Loading the chat…"}</p>}
+      {load === "failed" && <p>{he ? "השיחה לא נטענה." : "The chat didn't load."} <button type="button" onClick={() => show(wanted.current)}>{he ? "נסה שוב" : "Try again"}</button></p>}
+      {load === "ready" && <>
       {others.length > 0 && (
-        <details className="card chat-history">
+        <details key={id} className="card chat-history">
           <summary>{he ? `שיחות קודמות (${others.length})` : `Earlier chats (${others.length})`}</summary>
           <ul>
             {others.map((c) => (
               <li key={c.id}>
-                <Link href={`/coach?c=${c.id}`}><span className="ltr muted">{dm(c.updatedAt)}</span> {c.title || (he ? "(ללא כותרת)" : "(untitled)")}</Link>
+                <button type="button" className="link" disabled={locked} onClick={() => show(c.id)}><span className="ltr muted">{dm(c.updatedAt)}</span> {c.title || (he ? "(ללא כותרת)" : "(untitled)")}</button>
               </li>
             ))}
           </ul>
@@ -202,10 +257,10 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
                 )}
                 {!t.decision && (
                   <div className="row" style={{ marginTop: 10 }}>
-                    <button type="button" className="primary" disabled={applying !== null} aria-busy={applying === i || undefined} onClick={() => decide(i, true)}>
+                    <button type="button" className="primary" disabled={locked} aria-busy={applying === i || undefined} onClick={() => decide(i, true)}>
                       {applying === i ? <><span className="spinner" aria-hidden /> {he ? "שומר…" : "Saving…"}</> : he ? "אישור" : "Approve"}
                     </button>
-                    <button type="button" disabled={applying !== null} onClick={() => decide(i, false)}>{he ? "לא עכשיו" : "Dismiss"}</button>
+                    <button type="button" disabled={locked} onClick={() => decide(i, false)}>{he ? "לא עכשיו" : "Dismiss"}</button>
                   </div>
                 )}
               </div>
@@ -226,7 +281,9 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
           </li>
         )}
       </ol>
-      <div ref={end} />
+      </>}
+      </div>
+      <p role="status" className={note ? `chat-note${note.bad ? " bad" : ""}` : "sr"}>{note?.text}</p>
       <form
         className="chat-form"
         onSubmit={(e) => {
@@ -261,12 +318,12 @@ export function CoachChat({ lang, chatId, initialTurns, chats }: { lang: Lang; c
         />
         <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => addFiles(e.target.files)} />
         <div className="row">
-          <button type="submit" className="primary" disabled={busy || reading || (!draft.trim() && pending.length === 0)}>{he ? "שליחה" : "Send"}</button>
+          <button type="submit" className="primary" disabled={locked || reading || (!draft.trim() && pending.length === 0)}>{he ? "שליחה" : "Send"}</button>
           <button type="button" disabled={busy || reading || pending.length >= MAX_IMAGES} aria-busy={reading || undefined} onClick={() => file.current?.click()}>
             {reading ? <><span className="spinner" aria-hidden /> {he ? "קורא…" : "Reading…"}</> : he ? "📷 צירוף צילום" : "📷 Attach screenshot"}
           </button>
         </div>
       </form>
-    </div>
+    </>
   );
 }
