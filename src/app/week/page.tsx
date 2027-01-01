@@ -30,8 +30,10 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
     writable ? loadWeekDraft(ws, today) : Promise.resolve(null),
   ]);
   const written = !!draft?.saved;
+  const offer = draft?.outlined && !written && !draft.check.block ? draft : null;
   // An unwritten week shows its draft, marked as one: nothing here is in the plan (or on the watch) before approval.
-  const drafted = (d: string) => (draft && !written && !draft.check.block && d >= today ? draft.check.week.find((x) => x.date === d) : undefined);
+  const drafted = (d: string) => (offer && d >= today ? offer.check.week.find((x) => x.date === d) : undefined);
+  const dayHref = (d: string) => (drafted(d) ? `/plan-week?w=${ws}` : `/day/${d}`);
   const draftTag = lang === "he" ? "הצעה" : "Draft";
   const extras = extrasWeek(ws, overrides, strength, mobility);
   const weekProposals = proposals.filter((p) => p.proposal.weekStart === ws);
@@ -47,13 +49,13 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <Link className="btn" href={`/week?w=${addDays(ws, 7)}`}>›</Link>
       </div>
       <div className="spread" style={{ marginBlock: 8 }}>
-        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {draft && !written ? `${draft.check.km} ${t("km")} (${draftTag})` : `${weekKm(plan)} ${t("km")}`} · {t("actual")}: {actual} {t("km")}</p>
+        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {offer ? `${offer.check.km} ${t("km")} (${draftTag})` : `${weekKm(plan)} ${t("km")}`} · {t("actual")}: {actual} {t("km")}</p>
         <SyncStatus lastAt={lastSync?.at ?? null} error={lastSync?.errors?.length ? lastSync.errors.join("; ") : undefined} lang={lang} />
       </div>
       {writable && (
         <div className={written ? "row" : "card"} style={{ marginBlock: 8 }}>
-          {!written && <p style={{ marginTop: 0 }}>{lang === "he" ? `השבוע הזה עוד לא בתוכנית. ההצעה מוכנה: ${draft!.check.km} ק"מ.` : `This week isn't in the plan yet. The draft is ready: ${draft!.check.km} km.`}</p>}
-          <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : (lang === "he" ? "לראות ולאשר" : "Review and approve")}</Link>
+          {!written && <p style={{ marginTop: 0 }}>{lang === "he" ? `השבוע הזה עוד לא בתוכנית.${offer ? ` ההצעה מוכנה: ${offer.check.km} ק"מ.` : ""}` : `This week isn't in the plan yet.${offer ? ` The draft is ready: ${offer.check.km} km.` : ""}`}</p>}
+          <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : offer ? (lang === "he" ? "לראות ולאשר" : "Review and approve") : (lang === "he" ? "📝 כתיבת השבוע" : "📝 Write the week")}</Link>
         </div>
       )}
       <Proposals items={weekProposals} lang={lang} today={today} moves={moves} />
@@ -63,9 +65,9 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
           <tbody>
             {days.map((d) => (
               <tr key={d.date} style={d.date === today ? { background: "var(--soft)" } : undefined}>
-                <td><Link className="dayrow" href={`/day/${d.date}`}>{DOW[lang][weekday(d.date)]}<div className="muted ltr">{d.date.slice(8)}/{d.date.slice(5, 7)}</div></Link></td>
+                <td><Link className="dayrow" href={dayHref(d.date)}>{DOW[lang][weekday(d.date)]}<div className="muted ltr">{d.date.slice(8)}/{d.date.slice(5, 7)}</div></Link></td>
                 <td>
-                  <Link className="dayrow" href={`/day/${d.date}`}>{d.plan.type === "rest" ? <span className="muted">{pick(lang, (drafted(d.date) ?? d.plan).title)}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
+                  <Link className="dayrow" href={dayHref(d.date)}>{d.plan.type === "rest" ? <span className="muted">{pick(lang, (drafted(d.date) ?? d.plan).title)}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
                   {d.plan.pace && <div className="muted ltr">{fmtPace(d.plan.pace[0])}-{fmtPace(d.plan.pace[1])}{d.plan.hrCap ? ` · HR≤${d.plan.hrCap}` : ""}</div>}
                   {extras[d.date].length > 0 && (
                     <div className="muted">

@@ -2,6 +2,7 @@
 
 - Next.js 16 App Router + TypeScript, Postgres via `postgres` (porsager). No ORM.
 - Plan data: `src/lib/plan.ts` (approved weeks in code) plus the `plan_weeks` table (weeks the user writes and approves in the app at `/plan-week`; checks in `src/lib/week-plan.ts`, tested in `week-plan.test.ts`). Day edits (`overrides`) sit on top of both. Don't change approved workouts without the user's approval; approving in the app counts.
+- Next week's draft: from Friday (`draftMonday`) the next unwritten week is offered on the home page, `/week` and `/plan-week`, fitted to how this week is going (`adaptWeek` in `week-plan.ts`: km, effort ratings, skip reasons; only ever lowers the outline). Computed on every open (`loadWeekDraft`), never stored or sent to the watch before the athlete approves. Every rule change needs a test.
 - Rebalance rules: `src/lib/rebalance.ts`. Every rule change needs a test in `rebalance.test.ts`.
 - Never store GPS tracks or raw provider payloads. Tokens only via `encrypt()`.
 - Coach read access: `GET /api/coach/export?from=&to=` (summaries: plan, day status, activities with laps, wellness; max 120 days) with `Authorization: Bearer $COACH_READ_TOKEN` (Vercel env, ≥24 chars; unset = off). Read-only — keep it that way.

@@ -54,21 +54,25 @@ export async function loadWeekDraft(ws: string, today: string) {
   const prevDays = matchWeek(planWeek(before, { ...base, ...prevOv }), acts, statuses, today);
   const projected = projectWeek(prevDays, today);
   const current = planWeek(ws, curOv);
-  const { choices: all, reasons } = adaptWeek(ws, suggestWeek(ws, projected.week), prevDays, today);
+  // No outline (after the last race): nothing to draft from, so the form starts empty.
+  const outlined = !!outlineFor(ws);
+  const { choices: all, reasons } = outlined
+    ? adaptWeek(ws, suggestWeek(ws, projected.week), prevDays, today)
+    : { choices: Array.from({ length: 7 }, (): DayChoice => ({ kind: "rest", km: 0 })), reasons: [] };
   const choices: (DayChoice | null)[] = all.map((c, i) => (addDays(ws, i) < today ? null : c));
   const check = checkWeek(ws, choices, projected.week, current, today, reasons.length > 0);
   // Approved early, then a run was missed: the draft is now lower than the approved week. Offered, never applied.
   const approved = saved ? todayLocal(new Date(saved.approvedAt)) : null;
-  const lower = !!approved && ws > today && !check.block && check.km < weekKm(current)
+  const lower = !!approved && ws >= today && !check.block && check.km < weekKm(current)
     && prevDays.some((d) => d.date >= approved && ["missed", "partial", "skipped"].includes(d.state));
-  return { ws, saved, current, currentKm: weekKm(current), prev: projected.week, pendingKm: Math.round(projected.pendingKm), choices, reasons, check, lower };
+  return { ws, outlined, saved, current, currentKm: weekKm(current), prev: projected.week, pendingKm: Math.round(projected.pendingKm), choices, reasons, check, lower };
 }
 export type WeekDraft = Awaited<ReturnType<typeof loadWeekDraft>>;
 
 /** The draft offered by default (from Friday: next week), when there is something to approve. */
 export async function loadDefaultDraft(today: string): Promise<WeekDraft | null> {
   const ws = draftMonday(today);
-  if (!weekWritable(ws, today) || !outlineFor(ws)) return null;
+  if (!weekWritable(ws, today)) return null;
   const d = await loadWeekDraft(ws, today);
-  return !d.check.block && (!d.saved || d.lower) ? d : null;
+  return d.outlined && !d.check.block && (!d.saved || d.lower) ? d : null;
 }

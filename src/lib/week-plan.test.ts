@@ -123,23 +123,26 @@ describe("the draft fits the week before it", () => {
     expect(total(d.choices)).toBe(78);
     expect(projectWeek(matchWeek(plan, [run(0, 6)], {}, "2027-01-01"), "2027-01-01").pendingKm).toBe(32);
   });
-  it("a short week lowers the next to at most 10% over what was run, keeps the quality session, and never raises", () => {
+  it("a short week lowers the next to the same share of the outline, keeps the quality session, and never raises", () => {
     const d = draft([6, 12, 0, 12, 6, 26]); // 62 of 70
-    expect(total(d.choices)).toBe(68);
+    expect(total(d.choices)).toBe(69);
     expect(d.choices[1]).toEqual({ kind: "mp", km: 18, x: 14 });
     expect(total(draft([12, 15, 12, 16, 10, 30]).choices)).toBe(78);
+    // No cliff: one more km run moves the next week by 4 km at most.
+    const at = Array.from({ length: 31 }, (_, i) => total(draft([6, 12, 6, i / 2, 6, 26]).choices));
+    at.slice(1).forEach((km, i) => expect(km - at[i]).toBeLessThanOrEqual(4));
   });
   it("is judged against the outline, so a week already cut doesn't bounce back", () => {
     const cut = plan.map((w) => ({ ...w, km: w.km / 2 }));
     const days = matchWeek(cut, full.map((km, i) => run(i, km / 2)), {}, W4);
     expect(total(adaptWeek(W4, suggestWeek(W4, cut), days, W4).choices)).toBeLessThan(45);
   });
-  it("after a short cutback week the outline's rise is kept, in proportion", () => {
+  it("after a short cutback week the next one keeps the same share", () => {
     const cutback = Array.from({ length: 7 }, (_, i) => buildDay(addDays("2027-01-11", i), i === 5 ? { kind: "long", km: 22 } : i === 6 ? { kind: "rest", km: 0 } : { kind: "easy", km: 8 }));
     const days = matchWeek(cutback, [], {}, "2027-01-18").map((d, i) => ({ ...d, actualKm: [8, 8, 8, 8, 0, 20, 0][i] })); // 52 of 65
-    expect(total(adaptWeek("2027-01-18", suggestWeek("2027-01-18", cutback), days, "2027-01-18").choices)).toBe(75);
+    expect(total(adaptWeek("2027-01-18", suggestWeek("2027-01-18", cutback), days, "2027-01-18").choices)).toBe(68);
   });
-  it("far too little running: easy only, long run at most 3 km over the longest", () => {
+  it("far too little running: easy only, and a long run at most 3 km over the longest", () => {
     const d = draft([6, 0, 0, 14, 0, 0]);
     expect(d.choices.every((c) => ["rest", "easy", "recovery", "long"].includes(c.kind))).toBe(true);
     expect(d.choices[5].km).toBeLessThanOrEqual(17);
@@ -151,6 +154,7 @@ describe("the draft fits the week before it", () => {
       expect(total(d.choices)).toBeLessThanOrEqual(max);
       expect(d.choices.some((c) => ["mp", "longmp", "strides"].includes(c.kind))).toBe(false);
       if (reason === "fever") expect(d.choices.slice(0, 2).map((c) => c.kind)).toEqual(["rest", "rest"]);
+      expect(d.choices[5].km).toBeLessThanOrEqual(reason === "fever" ? 21 : reason === "ill" ? 22 : 25);
     }
   });
   it("two signs of fatigue take 10% off, one doesn't", () => {
@@ -159,7 +163,13 @@ describe("the draft fits the week before it", () => {
   });
   it("a long run cut short holds the next one; done early it isn't counted twice; done without a file counts as planned", () => {
     expect(draft([6, 12, 6, 14, 6, 19]).choices[5]).toMatchObject({ kind: "long" });
-    expect(draft([6, 12, 6, 14, 6, 19]).choices[5].km).toBeLessThanOrEqual(26);
+    expect(draft([6, 12, 6, 14, 6, 19]).choices[5].km).toBeLessThanOrEqual(22);
+    // The same when the athlete first edited the long run down, also before it is run.
+    const edited = plan.map((w, i) => (i === 5 ? { ...w, km: 15 } : w));
+    const thu = [6, 12, 6, 14].map((km, i) => run(i, km));
+    const before = matchWeek(edited, thu, {}, "2027-01-01");
+    expect(adaptWeek(W4, suggestWeek(W4, edited), before, "2027-01-01").choices[5].km).toBeLessThanOrEqual(18);
+    expect(projectWeek(before, "2027-01-01").week[5].km).toBe(15); // Thursday's planned 14 isn't "the long run, early"
     const early = projectWeek(matchWeek(plan, [run(4, 26)], {}, "2027-01-01"), "2027-01-01");
     expect(early.week[5].km).toBe(0);
     expect(draft(full.slice(0, 5), status(5, {})).reasons).toEqual([]);

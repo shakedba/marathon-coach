@@ -225,6 +225,28 @@ d("integration (postgres)", () => {
     expect(await db.planWeekChoices("2027-01-11")).toBeNull();
   });
 
+  it("next week's draft: offered from Friday until approved, again when a run is missed after that, never after the last race", async () => {
+    const { loadDefaultDraft, loadWeekDraft } = await import("./data");
+    const { addDays } = await import("./dates");
+    const ws = "2027-01-18";
+    const fri = "2027-01-15";
+    const run = (date: string, km: number) => db.upsertActivity({ id: `garmin:${date}`, source: "garmin", startLocal: `${date}T06:00:00`, date, sport: "running", name: "", distanceM: km * 1000, movingS: km * 330 });
+    // The week of 11 Jan was never written: it is judged against its own suggestion (65 km).
+    for (const [i, km] of [6, 12, 7, 14].entries()) await run(addDays("2027-01-11", i), km);
+    expect(await loadDefaultDraft("2027-01-14")).toMatchObject({ ws: "2027-01-11" });
+    const d = await loadDefaultDraft(fri);
+    expect(d).toMatchObject({ ws, saved: null, reasons: [], pendingKm: 26 });
+    expect(d!.check.km).toBe(86);
+    await db.savePlanWeek(ws, d!.choices, d!.check.week, fri);
+    expect(await loadDefaultDraft(fri)).toBeNull();
+    await db.setStatus({ date: "2027-01-16", status: "skipped", reason: "ill" });
+    const lower = await loadDefaultDraft("2027-01-17");
+    expect(lower).toMatchObject({ ws, lower: true, currentKm: 86 });
+    expect(lower!.check.km).toBeLessThan(65);
+    expect(await loadDefaultDraft("2027-02-26")).toBeNull();
+    expect((await loadWeekDraft("2027-03-01", "2027-02-27")).outlined).toBe(false);
+  });
+
   it("coach chats: create, update, list newest first, read back", async () => {
     const a = await db.createCoachChat("first", [{ role: "user", text: "a", images: 1 }]);
     const b = await db.createCoachChat("second", [{ role: "user", text: "b" }]);

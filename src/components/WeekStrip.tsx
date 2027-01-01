@@ -6,7 +6,7 @@ import type { Lang, Workout } from "@/lib/types";
 
 const ICON: Record<string, string> = { done: "✓", moved: "✓", partial: "◐", missed: "✗", skipped: "✗", extra: "+", rest: "", today: "●", future: "" };
 
-export function WeekStrip({ days, today, selected, planned, tomorrow, lang }: { days: DayMatch[]; today: string; selected: string; planned: number; tomorrow: Workout; lang: Lang }) {
+export function WeekStrip({ days, today, selected, planned, tomorrow, tomorrowUnset, lang }: { days: DayMatch[]; today: string; selected: string; planned: number; tomorrow: Workout; tomorrowUnset?: boolean; lang: Lang }) {
   const t = tr(lang);
   const actual = Math.round(days.reduce((s, d) => s + d.actualKm, 0) * 10) / 10;
   const pct = planned > 0 ? Math.min(100, Math.round((actual / planned) * 100)) : 0;
@@ -25,7 +25,7 @@ export function WeekStrip({ days, today, selected, planned, tomorrow, lang }: { 
       </div>
       <div className="km-bar" aria-label={`${actual}/${planned} ${t("km")}`}><span style={{ width: `${pct}%` }} /></div>
       <div className="spread muted" style={{ marginTop: 6 }}>
-        <span>{selected === today ? (lang === "he" ? "מחר" : "Tomorrow") : lang === "he" ? "יום אחרי" : "Next day"}: <b style={{ color: "var(--ink)" }}>{tomorrow.type === "rest" ? t("rest") : pick(lang, tomorrow.title)}</b></span>
+        <span>{selected === today ? (lang === "he" ? "מחר" : "Tomorrow") : lang === "he" ? "יום אחרי" : "Next day"}: <b style={{ color: "var(--ink)" }}>{tomorrowUnset ? t("notSet") : tomorrow.type === "rest" ? t("rest") : pick(lang, tomorrow.title)}</b></span>
         <span className="ltr">{actual}/{planned} {lang === "he" ? 'ק"מ' : "km"}</span>
       </div>
     </div>

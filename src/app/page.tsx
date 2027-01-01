@@ -14,13 +14,14 @@ import { analyzeRun, mainRun, RPE_SINCE } from "@/lib/analysis";
 import * as db from "@/lib/db";
 import { dbConfigured, loadDefaultDraft, loadWeek, proposalMoves } from "@/lib/data";
 import { isIsoDate } from "@/lib/dayview";
-import { addDays, diffDays, fmtPace, todayLocal, weekday } from "@/lib/dates";
+import { addDays, diffDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { extrasFor } from "@/lib/extras";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { readinessFlag } from "@/lib/metrics";
 import { planFor, RACES } from "@/lib/plan";
 import { weekKm } from "@/lib/rebalance";
+import { weekWritable } from "@/lib/week-plan";
 import { StatusMark } from "@/components/StatusMark";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const past = sel < today;
   const href = (x: string) => (x === today ? "/" : `/?d=${x}`);
   const tomorrowDate = addDays(sel, 1);
-  const [{ days, plan: week, overrides, strength, mobility }, proposals, wellness, lastSync, extraStatus, pushes, garmin, tomorrowOv] = await Promise.all([
+  const [{ days, plan: week, overrides, strength, mobility }, proposals, wellness, lastSync, extraStatus, pushes, garmin, tomorrowOv, written, nextWritten] = await Promise.all([
     loadWeek(sel, today),
     db.pendingProposals(),
     db.wellnessBetween(sel, sel),
@@ -48,6 +49,8 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     db.pushesBetween(sel, sel),
     db.kvGet<string>("garmin_tokens"),
     db.overridesBetween(tomorrowDate, tomorrowDate),
+    db.planWeekChoices(weekStart(sel)),
+    db.planWeekChoices(weekStart(tomorrowDate)),
   ]);
   const moves = await proposalMoves(proposals, today);
   // Coach insights are about "now": only on today's view.
@@ -61,6 +64,8 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const analysis = run ? analyzeRun(plan, run, rpeDay ? day.status?.feel ?? null : undefined) : null;
   const unanswered = isToday ? days.filter((x) => x.state === "missed" && !x.status) : [];
   const extras = extrasFor(sel, overrides, strength, mobility);
+  // A day without a run in a week that was never written isn't a rest day: nothing was decided yet.
+  const notSet = (w: { type: string; date: string }, saved: unknown) => w.type === "rest" && w.date >= today && !saved && weekWritable(weekStart(w.date), today);
   const race = RACES.find((r) => r.date >= today);
   const w = wellness[0];
   const flag = isToday && plan.type !== "rest" && !run ? readinessFlag(w) : null;
@@ -134,7 +139,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           </>
         ) : plan.type === "rest" ? (
           <>
-            <b className="hero-title">{draft && !draft.saved && draft.ws <= today ? (he ? "עוד לא נקבע אימון" : "No workout set yet") : `😌 ${t("rest")}`}</b>
+            <b className="hero-title">{notSet(plan, written) ? t("notSet") : `😌 ${t("rest")}`}</b>
             {plan.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{pick(lang, plan.notes)}</p>}
             <Link className="day-link" href={`/day/${sel}`}>{he ? "פרטים ושינוי ›" : "Details & changes ›"}</Link>
           </>
@@ -170,7 +175,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
       <CoachCard items={insights} lang={lang} />
 
-      <WeekStrip days={days} today={today} selected={sel} planned={weekKm(week)} tomorrow={tomorrow} lang={lang} />
+      <WeekStrip days={days} today={today} selected={sel} planned={weekKm(week)} tomorrow={tomorrow} tomorrowUnset={notSet(tomorrow, nextWritten)} lang={lang} />
 
       {extras.length > 0 && (
         <div className="extras-row">

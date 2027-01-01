@@ -49,10 +49,11 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
   const preview = sp.preview === "1";
   const fromForm = days.map((d, i) => (d < today ? null : parseChoice(sp[`t${i}`], sp[`k${i}`], sp[`x${i}`])));
   const savedChoices = Array.isArray(saved?.choices) && saved.choices.length === 7 ? (saved.choices as (DayChoice | null)[]) : null;
-  const showDraft = !preview && (!savedChoices || sp.draft === "1");
-  const choices: (DayChoice | null)[] = preview ? fromForm : showDraft ? draft.choices : savedChoices!.map((c, i) => c ?? draft.choices[i]);
+  const showDraft = draft.outlined && !preview && (!savedChoices || sp.draft === "1");
+  const choices: (DayChoice | null)[] = preview ? fromForm : showDraft ? draft.choices : draft.choices.map((c, i) => savedChoices?.[i] ?? c);
   const check = preview ? checkWeek(ws, choices, prev, current, today) : showDraft ? draft.check : null;
   const outline = outlineFor(ws);
+
   const field = (name: string, i: number) => `${name}${i}`;
 
   return (
@@ -71,7 +72,7 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
               <ul className="changes">
                 {draft.reasons.length
                   ? draft.reasons.map((r, i) => <li key={i}>{pick(lang, r)}</li>)
-                  : outline && <li>{he ? "השבוע לפי התוכנית, אז אין שינוי." : "The week is on plan, so nothing changes."}</li>}
+                  : <li>{he ? "השבוע לפי התוכנית, אז אין שינוי." : "The week is on plan, so nothing changes."}</li>}
                 {outline && /test/i.test(outline.key.en) && <li>{he ? "בתוכנית הכללית יש מבחן השבוע. הוא לא נכלל בהצעה." : "The outline has a test this week. It isn't in this draft."}</li>}
               </ul>
               {draft.pendingKm > 0 && <p className="cue">{he ? `עוד לא רצת ${draft.pendingKm} ק"מ מהשבוע שלפניו. ההצעה מניחה שתרוץ אותם, ותתעדכן אם לא.` : `${draft.pendingKm} km of the week before are still to run. The draft assumes you'll run them and updates if you don't.`}</p>}
@@ -83,15 +84,16 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
                 {check.week.map((w) => (
                   <li key={w.date}>
                     <span className="muted">{dm(w.date)}:</span> {w.type === "rest" ? <span className="muted">{t("rest")}</span> : <b>{pick(lang, w.title)}</b>}
-                    {w.pace && <span className="muted ltr"> · {fmtPace(w.pace[0])}-{fmtPace(w.pace[1])}{w.hrCap ? ` · HR≤${w.hrCap}` : ""}</span>}
+                    {w.pace && <> <span className="muted">·</span> <span className="muted ltr">{fmtPace(w.pace[0])}-{fmtPace(w.pace[1])}{w.hrCap ? ` · HR≤${w.hrCap}` : ""}</span></>}
                     {w.date < today && <span className="muted"> ({he ? "עבר, נשאר כמו שהיה" : "past, kept"})</span>}
                   </li>
                 ))}
               </ul>
-              <p><b>{check.km} {t("km")}</b>{check.target ? <span className="muted"> · {he ? "בתוכנית הכללית" : "outline"} {check.target} {t("km")}</span> : null}</p>
+              <p><b>{check.km} {t("km")}</b>{check.target ? <span className="muted"> · {he ? "בתוכנית הכללית" : "outline"} {check.target} {t("km")}</span> : null}{showDraft && saved ? <span className="muted"> · {he ? `במקום ${draft.currentKm} ק"מ שאישרת` : `instead of the ${draft.currentKm} km you approved`}</span> : null}</p>
             </>
           )}
           {check.block && <div className="banner bad" role="alert">⛔ {pick(lang, check.block)}</div>}
+          {showDraft && check.warnings.length > 0 && <p className="muted">{he ? "ההצעה לא חורגת מהתוכנית הכללית שאישרת. כדאי לשים לב:" : "The draft stays within the outline you approved. Worth knowing:"}</p>}
           {check.warnings.map((x, i) => <div key={i} className="banner">⚠️ {pick(lang, x)}</div>)}
           {!check.block && check.warnings.length === 0 && <p className="good-text">✓ {he ? "בלי בעיות בטיחות" : "No safety issues"}</p>}
           {!check.block && (
@@ -105,7 +107,7 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
                 </span>
               ))}
               <p className="muted">{he ? "אחרי האישור השבוע נכנס לתוכנית ונשלח לשעון. שינויים שעשית ביום בודד בשבוע הזה (מהיום והלאה) מתבטלים. האישור הוא לימים שמופיעים כאן: שינית משהו למטה? קודם לבדוק שוב." : "Once approved the week joins the plan and goes to the watch. Single-day edits in this week (from today on) are dropped. This approves the days shown here: changed something below? Check again first."}</p>
-              <SubmitButton primary pendingLabel={t("fb_saving")}>{check.warnings.length ? (he ? "לאשר בכל זאת" : "Approve anyway") : (he ? "לאשר את השבוע" : "Approve the week")}</SubmitButton>
+              <SubmitButton primary pendingLabel={t("fb_saving")}>{check.warnings.length && !showDraft ? (he ? "לאשר בכל זאת" : "Approve anyway") : (he ? "לאשר את השבוע" : "Approve the week")}</SubmitButton>
             </ActionForm>
           )}
         </div>
