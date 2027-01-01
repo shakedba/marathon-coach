@@ -30,8 +30,9 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
     writable ? loadWeekDraft(ws, today) : Promise.resolve(null),
   ]);
   const written = !!draft?.saved;
-  const unset = (d: { date: string; plan: { type: string } }) => writable && !written && d.date >= today && d.plan.type === "rest";
-  const notSet = lang === "he" ? "עוד לא נקבע" : "Not set yet";
+  // An unwritten week shows its draft, marked as one: nothing here is in the plan (or on the watch) before approval.
+  const drafted = (d: string) => (draft && !written && !draft.check.block && d >= today ? draft.check.week.find((x) => x.date === d) : undefined);
+  const draftTag = lang === "he" ? "הצעה" : "Draft";
   const extras = extrasWeek(ws, overrides, strength, mobility);
   const weekProposals = proposals.filter((p) => p.proposal.weekStart === ws);
   const moves = await proposalMoves(weekProposals, today);
@@ -46,7 +47,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <Link className="btn" href={`/week?w=${addDays(ws, 7)}`}>›</Link>
       </div>
       <div className="spread" style={{ marginBlock: 8 }}>
-        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {writable && !written ? notSet : <>{weekKm(plan)} {t("km")}</>} · {t("actual")}: {actual} {t("km")}</p>
+        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {draft && !written ? `${draft.check.km} ${t("km")} (${draftTag})` : `${weekKm(plan)} ${t("km")}`} · {t("actual")}: {actual} {t("km")}</p>
         <SyncStatus lastAt={lastSync?.at ?? null} error={lastSync?.errors?.length ? lastSync.errors.join("; ") : undefined} lang={lang} />
       </div>
       {writable && (
@@ -64,7 +65,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
               <tr key={d.date} style={d.date === today ? { background: "var(--soft)" } : undefined}>
                 <td><Link className="dayrow" href={`/day/${d.date}`}>{DOW[lang][weekday(d.date)]}<div className="muted ltr">{d.date.slice(8)}/{d.date.slice(5, 7)}</div></Link></td>
                 <td>
-                  <Link className="dayrow" href={`/day/${d.date}`}>{d.plan.type === "rest" ? <span className="muted">{unset(d) ? notSet : t("rest")}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
+                  <Link className="dayrow" href={`/day/${d.date}`}>{d.plan.type === "rest" ? <span className="muted">{pick(lang, (drafted(d.date) ?? d.plan).title)}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
                   {d.plan.pace && <div className="muted ltr">{fmtPace(d.plan.pace[0])}-{fmtPace(d.plan.pace[1])}{d.plan.hrCap ? ` · HR≤${d.plan.hrCap}` : ""}</div>}
                   {extras[d.date].length > 0 && (
                     <div className="muted">
@@ -79,7 +80,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
                   {d.actualKm > 0 ? `${d.actualKm} km` : ""}
                   {d.activities[0] && <div className="muted">{fmtPace(d.activities.reduce((s, a) => s + a.movingS, 0) / d.actualKm)}{d.activities[0].avgHr ? ` · ${Math.round(d.activities[0].avgHr)}` : ""}</div>}
                 </td>
-                <td><span className={`tag ${d.state}`}>{t(`state_${d.state}`)}</span></td>
+                <td><span className={`tag ${d.state}`}>{drafted(d.date) ? draftTag : t(`state_${d.state}`)}</span></td>
               </tr>
             ))}
           </tbody>

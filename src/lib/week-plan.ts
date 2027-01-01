@@ -118,7 +118,8 @@ function shrink(week: DayChoice[], target: number, all: boolean): DayChoice[] {
 /**
  * Fit the outline's week to how the week before it went (1 Jan 2027, athlete: next week ready from Friday, by this
  * week's running). Only ever lowers the outline; the lowest limit wins. Judged on km, effort ratings and skip reasons.
- * 1. Under 90% of the outline's km: the same share of next week's outline, +10%. Under 60%: easy running only, long run
+ * 1. Under 90% of the outline's km: the same share of next week's outline +10%, and (except after a
+ *    cutback week) at most 10% over what was run. Under 60%: easy running only, long run
  *    at most 3 km over the longest run done.
  * 2. Ill: at most 75%. Fever: at most 70%, rest for 2 days after it. Niggle: at most 85%. All three: easy only.
  * 3. Two or more signs of fatigue (easy run rated 6+, hard run rated 9+, skipped as tired): at most 90%.
@@ -128,7 +129,9 @@ export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatc
   const reasons: Text[] = [];
   const p = projectWeek(prev, today);
   const km = Math.round(weekKm(p.week));
-  const planned = Math.round(outlineFor(prev[0].date)?.km ?? weekKm(prev.map((d) => d.plan)));
+  const before = outlineFor(prev[0].date);
+  const planned = Math.round(before?.km ?? weekKm(prev.map((d) => d.plan)));
+  const total = suggestion.reduce((s, c) => s + c.km, 0);
   const ratio = planned > 0 ? km / planned : 1;
   const skips = prev.filter((d) => d.status?.status === "skipped");
   const skipped = (r: string) => skips.filter((d) => d.status!.reason === r);
@@ -140,7 +143,8 @@ export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatc
   let easyOnly = false;
   let longMax = Infinity;
   if (ratio < 0.9) {
-    share = ratio * 1.1;
+    // After a cutback week the outline's own rise stays; otherwise at most 10% over what was run.
+    share = Math.min(ratio * 1.1, before?.phase.en === "Cutback" ? 1 : (km * 1.1) / total);
     reasons.push(t(`The week comes to ${km} of ${planned} km, so the next one is shorter.`, `השבוע יוצאים ${km} מתוך ${planned} ק"מ, אז השבוע שאחריו קצר יותר.`));
     if (ratio < 0.6) {
       easyOnly = true;
@@ -177,7 +181,6 @@ export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatc
     if (!isLong || c.km <= longMax) return c;
     return shrink([c], longMax, true)[0];
   });
-  const total = suggestion.reduce((s, c) => s + c.km, 0);
   const choices = share < 1 ? shrink(limited, Math.floor(total * share), easyOnly || share < 0.8) : limited;
   return { choices, reasons };
 }

@@ -123,9 +123,9 @@ describe("the draft fits the week before it", () => {
     expect(total(d.choices)).toBe(78);
     expect(projectWeek(matchWeek(plan, [run(0, 6)], {}, "2027-01-01"), "2027-01-01").pendingKm).toBe(32);
   });
-  it("a short week lowers the next by its share +10%, keeps the quality session, and never raises", () => {
-    const d = draft([6, 12, 0, 8, 6, 26]); // 58 of 70
-    expect(total(d.choices)).toBe(71);
+  it("a short week lowers the next to at most 10% over what was run, keeps the quality session, and never raises", () => {
+    const d = draft([6, 12, 0, 12, 6, 26]); // 62 of 70
+    expect(total(d.choices)).toBe(68);
     expect(d.choices[1]).toEqual({ kind: "mp", km: 18, x: 14 });
     expect(total(draft([12, 15, 12, 16, 10, 30]).choices)).toBe(78);
   });
@@ -133,6 +133,11 @@ describe("the draft fits the week before it", () => {
     const cut = plan.map((w) => ({ ...w, km: w.km / 2 }));
     const days = matchWeek(cut, full.map((km, i) => run(i, km / 2)), {}, W4);
     expect(total(adaptWeek(W4, suggestWeek(W4, cut), days, W4).choices)).toBeLessThan(45);
+  });
+  it("after a short cutback week the outline's rise is kept, in proportion", () => {
+    const cutback = Array.from({ length: 7 }, (_, i) => buildDay(addDays("2027-01-11", i), i === 5 ? { kind: "long", km: 22 } : i === 6 ? { kind: "rest", km: 0 } : { kind: "easy", km: 8 }));
+    const days = matchWeek(cutback, [], {}, "2027-01-18").map((d, i) => ({ ...d, actualKm: [8, 8, 8, 8, 0, 20, 0][i] })); // 52 of 65
+    expect(total(adaptWeek("2027-01-18", suggestWeek("2027-01-18", cutback), days, "2027-01-18").choices)).toBe(75);
   });
   it("far too little running: easy only, long run at most 3 km over the longest", () => {
     const d = draft([6, 0, 0, 14, 0, 0]);
