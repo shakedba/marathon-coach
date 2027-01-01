@@ -12,7 +12,7 @@ import { WeekStrip } from "@/components/WeekStrip";
 import { StepText } from "@/components/WorkoutCard";
 import { analyzeRun, mainRun, RPE_SINCE } from "@/lib/analysis";
 import * as db from "@/lib/db";
-import { dbConfigured, loadWeek, proposalMoves } from "@/lib/data";
+import { dbConfigured, loadDefaultDraft, loadWeek, proposalMoves } from "@/lib/data";
 import { isIsoDate } from "@/lib/dayview";
 import { addDays, diffDays, fmtPace, todayLocal, weekday } from "@/lib/dates";
 import { extrasFor } from "@/lib/extras";
@@ -52,6 +52,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
   const moves = await proposalMoves(proposals, today);
   // Coach insights are about "now": only on today's view.
   const insights = isToday ? await loadInsights(today).catch((e) => { console.error("insights failed", e); return []; }) : [];
+  const draft = isToday ? await loadDefaultDraft(today).catch((e) => { console.error("week draft failed", e); return null; }) : null;
   const day = days.find((x) => x.date === sel)!;
   const plan = day.plan;
   const run = mainRun(day.activities);
@@ -102,6 +103,17 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         </Link>
       ))}
 
+      {draft && (
+        <Link href={`/plan-week?w=${draft.ws}${draft.saved ? "&draft=1" : ""}`} className="alert-row">
+          📝 <b>{draft.saved
+            ? (he ? `השבוע השתנה. הצעה מקוצרת לשבוע הבא: ${draft.check.km} ק"מ במקום ${draft.currentKm}` : `This week changed. Shorter draft for next week: ${draft.check.km} km instead of ${draft.currentKm}`)
+            : draft.ws > today
+              ? (he ? `השבוע הבא מוכן לאישור: ${draft.check.km} ק"מ` : `Next week is ready to approve: ${draft.check.km} km`)
+              : (he ? `השבוע מוכן לאישור: ${draft.check.km} ק"מ` : `This week is ready to approve: ${draft.check.km} km`)}</b> ›
+          {draft.reasons[0] && <div className="muted">{pick(lang, draft.reasons[0])}</div>}
+        </Link>
+      )}
+
       {/* The one card that matters today */}
       <section className={`card hero ${run ? "after" : plan.type === "rest" ? "rest" : "before"}`}>
         {run && analysis ? (
@@ -122,7 +134,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           </>
         ) : plan.type === "rest" ? (
           <>
-            <b className="hero-title">😌 {t("rest")}</b>
+            <b className="hero-title">{draft && !draft.saved && draft.ws <= today ? (he ? "עוד לא נקבע אימון" : "No workout set yet") : `😌 ${t("rest")}`}</b>
             {plan.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{pick(lang, plan.notes)}</p>}
             <Link className="day-link" href={`/day/${sel}`}>{he ? "פרטים ושינוי ›" : "Details & changes ›"}</Link>
           </>

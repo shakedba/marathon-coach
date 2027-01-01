@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildDay, choiceError, DAY_KINDS, planWeek, type DayChoice } from "./plan";
-import { isHard } from "./rebalance";
-import { checkWeek, parseChoice, suggestWeek } from "./week-plan";
+import { addDays } from "./dates";
+import { buildDay, choiceError, DAY_KINDS, planWeek, TLV_OUTLINE, type DayChoice } from "./plan";
+import { isHard, matchWeek } from "./rebalance";
+import type { Activity, DayStatus } from "./types";
+import { adaptWeek, checkWeek, draftMonday, parseChoice, projectWeek, suggestWeek } from "./week-plan";
 
 const W28 = "2026-12-28"; // outline: 70 km, "5×1 km @ threshold, medium-long 14, long 26 with last 8 @ MP"
 const prev = planWeek("2026-12-21", {}); // 63 km, longest 23 (half marathon)
@@ -93,5 +95,80 @@ describe("weeks written in the app", () => {
   it("quality days and long runs count as hard; easy, recovery and strides don't", () => {
     const hard = DAY_KINDS.filter((k) => k.kind !== "rest").filter((k) => isHard(buildDay("2026-12-28", { kind: k.kind, km: 20 }))).map((k) => k.kind);
     expect(hard.sort()).toEqual(["cruise", "intervals", "long", "longmp", "mp", "tempo", "threshold"]);
+  });
+});
+
+describe("the draft fits the week before it", () => {
+  const W4 = "2027-01-04"; // outline 78: MP 14, medium-long 16, long 30
+  const plan = [10, 12, 6, 14, 6, 26].map((km, i) => buildDay(addDays(W28, i), i === 1 ? { kind: "cruise", km, x: 5 } : i === 5 ? { kind: "longmp", km, x: 8 } : { kind: "easy", km }));
+  plan[0] = buildDay(W28, { kind: "easy", km: 6 }); // 70 km
+  plan.push(buildDay(addDays(W28, 6), { kind: "rest", km: 0 }));
+  const run = (i: number, km: number): Activity => ({ id: `garmin:${i}-${km}`, source: "garmin", startLocal: `${addDays(W28, i)}T06:00:00`, date: addDays(W28, i), sport: "running", name: "", distanceM: km * 1000, movingS: km * 330 });
+  const status = (i: number, s: Partial<DayStatus>): Record<string, DayStatus> => ({ [addDays(W28, i)]: { date: addDays(W28, i), status: "done", ...s } });
+  const draft = (kms: number[], st: Record<string, DayStatus> = {}, today = W4, monday = W4) =>
+    adaptWeek(monday, suggestWeek(monday, plan), matchWeek(plan, kms.flatMap((km, i) => (km ? [run(i, km)] : [])), st, today), today);
+  const total = (cs: DayChoice[]) => cs.reduce((a, c) => a + c.km, 0);
+  const full = [6, 12, 6, 14, 6, 26];
+
+  it("is the next week from Friday, the current one until Thursday", () => {
+    expect(draftMonday("2026-12-31")).toBe(W28);
+    for (const d of ["2027-01-01", "2027-01-02", "2027-01-03", W4]) expect(draftMonday(d)).toBe(W4);
+  });
+  it("the suggestion itself meets the outline", () => {
+    for (const [m, km] of [[W4, 78], ["2027-01-11", 65], ["2027-01-18", 86], ["2027-02-08", 72]] as const) expect(total(suggestWeek(m, plan))).toBe(km);
+  });
+  it("on Friday, with everything run so far, nothing changes: the rest of the week counts as planned", () => {
+    const d = draft(full.slice(0, 4), {}, "2027-01-01");
+    expect(d.reasons).toEqual([]);
+    expect(total(d.choices)).toBe(78);
+    expect(projectWeek(matchWeek(plan, [run(0, 6)], {}, "2027-01-01"), "2027-01-01").pendingKm).toBe(32);
+  });
+  it("a short week lowers the next by its share +10%, keeps the quality session, and never raises", () => {
+    const d = draft([6, 12, 0, 8, 6, 26]); // 58 of 70
+    expect(total(d.choices)).toBe(71);
+    expect(d.choices[1]).toEqual({ kind: "mp", km: 18, x: 14 });
+    expect(total(draft([12, 15, 12, 16, 10, 30]).choices)).toBe(78);
+  });
+  it("is judged against the outline, so a week already cut doesn't bounce back", () => {
+    const cut = plan.map((w) => ({ ...w, km: w.km / 2 }));
+    const days = matchWeek(cut, full.map((km, i) => run(i, km / 2)), {}, W4);
+    expect(total(adaptWeek(W4, suggestWeek(W4, cut), days, W4).choices)).toBeLessThan(45);
+  });
+  it("far too little running: easy only, long run at most 3 km over the longest", () => {
+    const d = draft([6, 0, 0, 14, 0, 0]);
+    expect(d.choices.every((c) => ["rest", "easy", "recovery", "long"].includes(c.kind))).toBe(true);
+    expect(d.choices[5].km).toBeLessThanOrEqual(17);
+    expect(total(d.choices)).toBeLessThanOrEqual(25);
+  });
+  it("ill, fever and niggle: easy only, within their limits; two days of rest after a fever", () => {
+    for (const [reason, max] of [["ill", 58], ["fever", 54], ["niggle", 66]] as const) {
+      const d = draft(full, status(6, { status: "skipped", reason }));
+      expect(total(d.choices)).toBeLessThanOrEqual(max);
+      expect(d.choices.some((c) => ["mp", "longmp", "strides"].includes(c.kind))).toBe(false);
+      if (reason === "fever") expect(d.choices.slice(0, 2).map((c) => c.kind)).toEqual(["rest", "rest"]);
+    }
+  });
+  it("two signs of fatigue take 10% off, one doesn't", () => {
+    expect(total(draft(full, status(0, { feel: 7 })).choices)).toBe(78);
+    expect(total(draft(full, { ...status(0, { feel: 7 }), ...status(5, { feel: 9 }) }).choices)).toBe(70);
+  });
+  it("a long run cut short holds the next one; done early it isn't counted twice; done without a file counts as planned", () => {
+    expect(draft([6, 12, 6, 14, 6, 19]).choices[5]).toMatchObject({ kind: "long" });
+    expect(draft([6, 12, 6, 14, 6, 19]).choices[5].km).toBeLessThanOrEqual(26);
+    const early = projectWeek(matchWeek(plan, [run(4, 26)], {}, "2027-01-01"), "2027-01-01");
+    expect(early.week[5].km).toBe(0);
+    expect(draft(full.slice(0, 5), status(5, {})).reasons).toEqual([]);
+  });
+  it("every outline week stays valid at any share, and a week cut on purpose isn't warned for being short", () => {
+    for (const o of TLV_OUTLINE.filter((x) => x.weekStart >= W4 && x.weekStart < "2027-02-22")) {
+      for (let pct = 0; pct <= 100; pct += 5) {
+        const d = draft(full.map((km) => (km * pct) / 100), {}, W4, o.weekStart);
+        for (const c of d.choices) expect(choiceError(c), `${o.weekStart} ${pct}% ${JSON.stringify(c)}`).toBeNull();
+        expect(total(d.choices)).toBeLessThanOrEqual(o.km);
+      }
+    }
+    const d = draft([6, 12, 0, 0, 6, 26]);
+    const check = (adapted: boolean) => checkWeek(W4, d.choices, plan, planWeek(W4, {}), W4, adapted).warnings.some((x) => /outline/.test(x.en));
+    expect([check(true), check(false)]).toEqual([false, true]);
   });
 });

@@ -4,7 +4,7 @@ import { DayActions } from "@/components/DayActions";
 import { Proposals } from "@/components/Proposals";
 import { Setup } from "@/components/Setup";
 import * as db from "@/lib/db";
-import { dbConfigured, loadWeek, proposalMoves } from "@/lib/data";
+import { dbConfigured, loadWeek, loadWeekDraft, proposalMoves } from "@/lib/data";
 import { addDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -24,11 +24,14 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const { w } = await searchParams;
   const ws = weekStart(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today);
   const writable = weekWritable(ws, today);
-  const [{ days, plan, overrides, strength, mobility }, proposals, extraStatus, lastSync, written] = await Promise.all([
+  const [{ days, plan, overrides, strength, mobility }, proposals, extraStatus, lastSync, draft] = await Promise.all([
     loadWeek(ws, today), db.pendingProposals(), db.extraStatusesBetween(ws, addDays(ws, 6)),
     db.kvGet<{ at: string; errors: string[] }>("last_sync"),
-    writable ? db.planWeekChoices(ws) : Promise.resolve(null),
+    writable ? loadWeekDraft(ws, today) : Promise.resolve(null),
   ]);
+  const written = !!draft?.saved;
+  const unset = (d: { date: string; plan: { type: string } }) => writable && !written && d.date >= today && d.plan.type === "rest";
+  const notSet = lang === "he" ? "עוד לא נקבע" : "Not set yet";
   const extras = extrasWeek(ws, overrides, strength, mobility);
   const weekProposals = proposals.filter((p) => p.proposal.weekStart === ws);
   const moves = await proposalMoves(weekProposals, today);
@@ -43,13 +46,13 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <Link className="btn" href={`/week?w=${addDays(ws, 7)}`}>›</Link>
       </div>
       <div className="spread" style={{ marginBlock: 8 }}>
-        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {weekKm(plan)} {t("km")} · {t("actual")}: {actual} {t("km")}</p>
+        <p className="muted" style={{ margin: 0 }}>{t("planned")}: {writable && !written ? notSet : <>{weekKm(plan)} {t("km")}</>} · {t("actual")}: {actual} {t("km")}</p>
         <SyncStatus lastAt={lastSync?.at ?? null} error={lastSync?.errors?.length ? lastSync.errors.join("; ") : undefined} lang={lang} />
       </div>
       {writable && (
         <div className={written ? "row" : "card"} style={{ marginBlock: 8 }}>
-          {!written && <p style={{ marginTop: 0 }}>{lang === "he" ? "השבוע הזה עוד לא כתוב בתוכנית." : "This week isn't written in the plan yet."}</p>}
-          <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : (lang === "he" ? "📝 כתיבת השבוע" : "📝 Write the week")}</Link>
+          {!written && <p style={{ marginTop: 0 }}>{lang === "he" ? `השבוע הזה עוד לא בתוכנית. ההצעה מוכנה: ${draft!.check.km} ק"מ.` : `This week isn't in the plan yet. The draft is ready: ${draft!.check.km} km.`}</p>}
+          <Link className={written ? "btn" : "btn primary"} href={`/plan-week?w=${ws}`}>{written ? (lang === "he" ? "✏️ עריכת השבוע" : "✏️ Edit the week") : (lang === "he" ? "לראות ולאשר" : "Review and approve")}</Link>
         </div>
       )}
       <Proposals items={weekProposals} lang={lang} today={today} moves={moves} />
@@ -61,7 +64,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
               <tr key={d.date} style={d.date === today ? { background: "var(--soft)" } : undefined}>
                 <td><Link className="dayrow" href={`/day/${d.date}`}>{DOW[lang][weekday(d.date)]}<div className="muted ltr">{d.date.slice(8)}/{d.date.slice(5, 7)}</div></Link></td>
                 <td>
-                  <Link className="dayrow" href={`/day/${d.date}`}>{d.plan.type === "rest" ? <span className="muted">{t("rest")}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
+                  <Link className="dayrow" href={`/day/${d.date}`}>{d.plan.type === "rest" ? <span className="muted">{unset(d) ? notSet : t("rest")}</span> : <u style={{ textDecorationColor: "var(--line)" }}>{pick(lang, d.plan.title)}</u>}</Link>
                   {d.plan.pace && <div className="muted ltr">{fmtPace(d.plan.pace[0])}-{fmtPace(d.plan.pace[1])}{d.plan.hrCap ? ` · HR≤${d.plan.hrCap}` : ""}</div>}
                   {extras[d.date].length > 0 && (
                     <div className="muted">

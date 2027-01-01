@@ -1,7 +1,8 @@
 import * as db from "./db";
-import { addDays, weekStart } from "./dates";
-import { planWeek } from "./plan";
-import { matchWeek } from "./rebalance";
+import { addDays, todayLocal, weekStart } from "./dates";
+import { buildDay, outlineFor, planWeek, type DayChoice } from "./plan";
+import { matchWeek, weekKm } from "./rebalance";
+import { adaptWeek, checkWeek, draftMonday, projectWeek, suggestWeek, weekWritable } from "./week-plan";
 import { postponeTargets } from "./edit";
 import type { Proposal } from "./types";
 
@@ -37,4 +38,37 @@ export const dbConfigured = () => !!(process.env.DATABASE_URL || process.env.POS
 export async function loadPlanWeeks(mondays: string[]): Promise<Record<string, import("./types").Workout[]>> {
   const entries = await Promise.all(mondays.map(async (m) => [m, planWeek(m, await db.overridesBetween(m, addDays(m, 6)))] as const));
   return Object.fromEntries(entries);
+}
+
+/** A week to write: the draft fitted to how the week before it went, its checks, and what is stored now. */
+export async function loadWeekDraft(ws: string, today: string) {
+  const before = addDays(ws, -7);
+  const to = addDays(ws, -1);
+  const [prevOv, curOv, saved, prevSaved, acts, statuses] = await Promise.all([
+    db.overridesBetween(before, to), db.overridesBetween(ws, addDays(ws, 6)), db.planWeekChoices(ws), db.planWeekChoices(before),
+    db.activitiesBetween(before, to), db.statusesBetween(before, to),
+  ]);
+  // A week that was never written has no plan of its own: judge it against its suggestion.
+  const unwritten = !prevSaved && weekWritable(before, before) && !!outlineFor(before);
+  const base = unwritten ? Object.fromEntries(suggestWeek(before, []).map((c, i) => [addDays(before, i), buildDay(addDays(before, i), c)])) : {};
+  const prevDays = matchWeek(planWeek(before, { ...base, ...prevOv }), acts, statuses, today);
+  const projected = projectWeek(prevDays, today);
+  const current = planWeek(ws, curOv);
+  const { choices: all, reasons } = adaptWeek(ws, suggestWeek(ws, projected.week), prevDays, today);
+  const choices: (DayChoice | null)[] = all.map((c, i) => (addDays(ws, i) < today ? null : c));
+  const check = checkWeek(ws, choices, projected.week, current, today, reasons.length > 0);
+  // Approved early, then a run was missed: the draft is now lower than the approved week. Offered, never applied.
+  const approved = saved ? todayLocal(new Date(saved.approvedAt)) : null;
+  const lower = !!approved && ws > today && !check.block && check.km < weekKm(current)
+    && prevDays.some((d) => d.date >= approved && ["missed", "partial", "skipped"].includes(d.state));
+  return { ws, saved, current, currentKm: weekKm(current), prev: projected.week, pendingKm: Math.round(projected.pendingKm), choices, reasons, check, lower };
+}
+export type WeekDraft = Awaited<ReturnType<typeof loadWeekDraft>>;
+
+/** The draft offered by default (from Friday: next week), when there is something to approve. */
+export async function loadDefaultDraft(today: string): Promise<WeekDraft | null> {
+  const ws = draftMonday(today);
+  if (!weekWritable(ws, today) || !outlineFor(ws)) return null;
+  const d = await loadWeekDraft(ws, today);
+  return !d.check.block && (!d.saved || d.lower) ? d : null;
 }

@@ -2,20 +2,22 @@ import Link from "next/link";
 import { saveWeek } from "@/app/actions";
 import { ActionForm, SubmitButton } from "@/components/ActionForm";
 import { Setup } from "@/components/Setup";
-import * as db from "@/lib/db";
-import { dbConfigured } from "@/lib/data";
+import { dbConfigured, loadWeekDraft } from "@/lib/data";
 import { addDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
-import { DAY_KINDS, outlineFor, planWeek, type DayChoice } from "@/lib/plan";
+import { DAY_KINDS, outlineFor, type DayChoice } from "@/lib/plan";
 import { weekKm } from "@/lib/rebalance";
-import { checkWeek, parseChoice, suggestWeek, weekWritable } from "@/lib/week-plan";
+import { checkWeek, draftMonday, parseChoice, weekWritable } from "@/lib/week-plan";
 
 export const dynamic = "force-dynamic";
 
 type SP = Record<string, string | undefined>;
 
-/** Write (or rewrite) a week that isn't in the approved code plan: pick each day, preview the checks, approve. */
+/**
+ * Write (or rewrite) a week that isn't in the approved code plan. An unwritten week opens on its draft, ready to approve;
+ * changed days go through the same preview and checks first. `draft=1`: the draft instead of the approved week.
+ */
 export default async function PlanWeekPage({ searchParams }: { searchParams: Promise<SP> }) {
   const lang = await getLang();
   const he = lang === "he";
@@ -23,8 +25,8 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
   if (!dbConfigured()) return <Setup />;
   const sp = await searchParams;
   const today = todayLocal();
-  // No week given (from the More menu): the first week from now that can be written.
-  const firstOpen = Array.from({ length: 16 }, (_, i) => addDays(weekStart(today), 7 * i)).find((m) => weekWritable(m, today));
+  // No week given (from the More menu): the first week, from the one drafted now, that can be written.
+  const firstOpen = Array.from({ length: 16 }, (_, i) => addDays(draftMonday(today), 7 * i)).find((m) => weekWritable(m, today));
   const ws = weekStart(sp.w && /^\d{4}-\d{2}-\d{2}$/.test(sp.w) ? sp.w : firstOpen ?? today);
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
   const dm = (d: string) => <>{DOW[lang][weekday(d)]} <span className="ltr">{d.slice(8)}/{d.slice(5, 7)}</span></>;
@@ -42,19 +44,14 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
     );
   }
 
-  const [prevOv, curOv, saved] = await Promise.all([
-    db.overridesBetween(addDays(ws, -7), addDays(ws, -1)),
-    db.overridesBetween(ws, addDays(ws, 6)),
-    db.planWeekChoices(ws),
-  ]);
-  const prev = planWeek(addDays(ws, -7), prevOv);
-  const current = planWeek(ws, curOv);
+  const draft = await loadWeekDraft(ws, today);
+  const { saved, current, prev } = draft;
   const preview = sp.preview === "1";
   const fromForm = days.map((d, i) => (d < today ? null : parseChoice(sp[`t${i}`], sp[`k${i}`], sp[`x${i}`])));
   const savedChoices = Array.isArray(saved?.choices) && saved.choices.length === 7 ? (saved.choices as (DayChoice | null)[]) : null;
-  const suggestion = suggestWeek(ws, prev);
-  const choices: (DayChoice | null)[] = preview ? fromForm : days.map((_, i) => savedChoices?.[i] ?? suggestion[i]);
-  const check = preview ? checkWeek(ws, choices, prev, current, today) : null;
+  const showDraft = !preview && (!savedChoices || sp.draft === "1");
+  const choices: (DayChoice | null)[] = preview ? fromForm : showDraft ? draft.choices : savedChoices!.map((c, i) => c ?? draft.choices[i]);
+  const check = preview ? checkWeek(ws, choices, prev, current, today) : showDraft ? draft.check : null;
   const outline = outlineFor(ws);
   const field = (name: string, i: number) => `${name}${i}`;
 
@@ -65,16 +62,21 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
         <Link className="btn" href={back}>{he ? "ביטול" : "Cancel"}</Link>
       </div>
       <p className="muted ltr" style={{ marginBlock: 4 }}>{ws.split("-").reverse().join("/")}</p>
-      {outline && (
-        <p className="muted">
-          {he ? "בתוכנית הכללית" : "Outline"}: {pick(lang, outline.phase)} · {outline.km} {t("km")} · {pick(lang, outline.key)}
-        </p>
-      )}
-      <p className="muted">{he ? `בשבוע שעבר: ${weekKm(prev)} ק"מ, הארוכה ${Math.max(0, ...prev.map((w) => w.km))} ק"מ.` : `Last week: ${weekKm(prev)} km, longest ${Math.max(0, ...prev.map((w) => w.km))} km.`}</p>
-
       {check && (
         <div className="card edit-preview" id="preview" tabIndex={-1}>
-          <h2 style={{ marginTop: 0 }}>{he ? "תצוגה מקדימה" : "Preview"}</h2>
+          <h2 style={{ marginTop: 0 }}>{showDraft ? (he ? "ההצעה לשבוע" : "The draft") : (he ? "הגרסה שלך" : "Your version")}</h2>
+          {preview && <Link className="day-link" href={`/plan-week?w=${ws}&draft=1`}>{he ? "חזרה להצעה ›" : "Back to the draft ›"}</Link>}
+          {showDraft && !check.block && (
+            <>
+              <ul className="changes">
+                {draft.reasons.length
+                  ? draft.reasons.map((r, i) => <li key={i}>{pick(lang, r)}</li>)
+                  : outline && <li>{he ? "השבוע לפי התוכנית, אז אין שינוי." : "The week is on plan, so nothing changes."}</li>}
+                {outline && /test/i.test(outline.key.en) && <li>{he ? "בתוכנית הכללית יש מבחן השבוע. הוא לא נכלל בהצעה." : "The outline has a test this week. It isn't in this draft."}</li>}
+              </ul>
+              {draft.pendingKm > 0 && <p className="cue">{he ? `עוד לא רצת ${draft.pendingKm} ק"מ מהשבוע שלפניו. ההצעה מניחה שתרוץ אותם, ותתעדכן אם לא.` : `${draft.pendingKm} km of the week before are still to run. The draft assumes you'll run them and updates if you don't.`}</p>}
+            </>
+          )}
           {!check.block && (
             <>
               <ul className="changes">
@@ -102,13 +104,22 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
                   {c.x != null && <input type="hidden" name={field("x", i)} value={c.x} />}
                 </span>
               ))}
-              <p className="muted">{he ? "אחרי האישור השבוע נכנס לתוכנית ונשלח לשעון. שינויים שעשית ביום בודד בשבוע הזה (מהיום והלאה) מתבטלים." : "Once approved the week joins the plan and goes to the watch. Single-day edits in this week (from today on) are dropped."}</p>
+              <p className="muted">{he ? "אחרי האישור השבוע נכנס לתוכנית ונשלח לשעון. שינויים שעשית ביום בודד בשבוע הזה (מהיום והלאה) מתבטלים. האישור הוא לימים שמופיעים כאן: שינית משהו למטה? קודם לבדוק שוב." : "Once approved the week joins the plan and goes to the watch. Single-day edits in this week (from today on) are dropped. This approves the days shown here: changed something below? Check again first."}</p>
               <SubmitButton primary pendingLabel={t("fb_saving")}>{check.warnings.length ? (he ? "לאשר בכל זאת" : "Approve anyway") : (he ? "לאשר את השבוע" : "Approve the week")}</SubmitButton>
             </ActionForm>
           )}
         </div>
       )}
 
+      {outline && (
+        <p className="muted">
+          {he ? "בתוכנית הכללית" : "Outline"}: {pick(lang, outline.phase)} · {outline.km} {t("km")} · {pick(lang, outline.key)}
+        </p>
+      )}
+      <p className="muted">{he ? `השבוע שלפניו: ${weekKm(prev)} ק"מ, הארוכה ${Math.max(0, ...prev.map((w) => w.km))} ק"מ${draft.pendingKm ? " (כולל מה שעוד לא רצת)" : ""}.` : `The week before: ${weekKm(prev)} km, longest ${Math.max(0, ...prev.map((w) => w.km))} km${draft.pendingKm ? " (including what is still to run)" : ""}.`}</p>
+
+      <details className="card" open={!showDraft}>
+      <summary><b>{he ? "לשנות ימים" : "Change days"}</b></summary>
       <form action="/plan-week#preview" method="GET" aria-labelledby="week-form-title">
         <h2 id="week-form-title">{check ? (he ? "לשנות ולבדוק שוב" : "Change and check again") : (he ? "הימים" : "The days")}</h2>
         <input type="hidden" name="w" value={ws} />
@@ -145,8 +156,9 @@ export default async function PlanWeekPage({ searchParams }: { searchParams: Pro
           );
         })}
         <p id="x-help" className="muted">{he ? 'חזרות: לאינטרוולים, לדקות בקצב סף ולהאצות. ק"מ בקצב: לטמפו, לקצב מרתון ולארוכה עם סיום בקצב מרתון. בימים אחרים משאירים ריק. ביום מנוחה מרחק לא נחשב.' : "Reps: for intervals, threshold minutes and strides. km at pace: for tempo, marathon pace and long with MP finish. Leave empty otherwise. Distance is ignored on rest days."}</p>
-        <button type="submit" className="primary">{he ? "תצוגה מקדימה ובדיקות" : "Preview and checks"}</button>
+        <button type="submit" className={check && !check.block ? undefined : "primary"}>{check ? (he ? "לבדוק שוב" : "Check again") : (he ? "תצוגה מקדימה ובדיקות" : "Preview and checks")}</button>
       </form>
+      </details>
     </>
   );
 }
