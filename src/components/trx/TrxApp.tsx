@@ -335,8 +335,8 @@ function Rounds({ he, value, onChange }: { he: boolean; value: number; onChange:
           <button onClick={() => step(-1)} disabled={value <= 1} aria-label={he ? "פחות סבב" : "One round less"}>−</button>
           <input id="trx-rounds" type="text" inputMode="numeric" autoComplete="off" maxLength={2} value={text ?? value} aria-invalid={bad} aria-describedby="trx-rounds-msg"
             onFocus={(e) => { before.current = value; e.target.select(); }}
-            onChange={(e) => { setText(e.target.value); const n = Number(e.target.value); if (ok(n)) { setBad(false); onChange(n); } }}
-            onBlur={() => { if (text !== null && !ok(Number(text))) { setBad(true); onChange(before.current); } setText(null); }} />
+            onChange={(e) => { setText(e.target.value); const n = Number(e.target.value); if (ok(n)) setBad(false); onChange(ok(n) ? n : before.current); }}
+            onBlur={() => { if (text !== null) setBad(!ok(Number(text))); setText(null); }} />
           <button onClick={() => step(1)} disabled={value >= LIMITS.rounds} aria-label={he ? "עוד סבב" : "One more round"}>+</button>
         </span>
       </div>
