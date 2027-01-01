@@ -231,14 +231,14 @@ describe("the draft fits the week before it", () => {
     expect(low.reasons.map((r) => r.en).join(" ")).toMatch(/last 3 weeks was 70 km/);
   });
   it("one bad week doesn't cost the build: run as drafted, the weeks climb back", () => {
-    const chain = (kms: number[], st: Record<string, DayStatus> = {}) => {
+    const chain = (kms: number[], st: Record<string, DayStatus> = {}, firstShare = 1) => {
       const past = [{ monday: "2026-12-14", km: 56, longest: 20 }, { monday: "2026-12-21", km: 63, longest: 23 }];
       let days = matchWeek(plan, kms.flatMap((km, i) => (km ? [run(i, km)] : [])), st, W4);
-      return TLV_OUTLINE.filter((o) => o.weekStart >= W4 && o.weekStart < "2027-02-22").map(({ weekStart: m }) => {
+      return TLV_OUTLINE.filter((o) => o.weekStart >= W4 && o.weekStart < "2027-02-22").map(({ weekStart: m }, n) => {
         const d = adaptWeek(m, suggestWeek(m, []), days, m, past.slice(-2));
         const p = projectWeek(days, m);
         past.push({ monday: days[0].date, km: p.week.reduce((a, w) => a + w.km, 0), longest: p.longest });
-        days = matchWeek(d.choices.map((c, i) => buildDay(addDays(m, i), c)), [], {}, m).map((x) => ({ ...x, actualKm: x.plan.km, state: "done" as const }));
+        days = matchWeek(d.choices.map((c, i) => buildDay(addDays(m, i), c)), [], {}, m).map((x) => ({ ...x, actualKm: x.plan.km * (n === 0 ? firstShare : 1), state: "done" as const }));
         return { km: total(d.choices), long: d.choices[5].km, quality: d.choices.some((c) => ["mp", "cruise", "intervals", "tempo"].includes(c.kind)) };
       });
     };
@@ -247,8 +247,11 @@ describe("the draft fits the week before it", () => {
     const missed = chain([6, 12, 6, 14, 6, 0]);
     const fever = chain(full, status(6, { status: "skipped", reason: "fever" }));
     const none = chain([0, 0, 0, 0, 0, 0]);
-    if (process.env.SHOW) for (const [n, c] of Object.entries({ ok, missed, fever, none })) console.log(n, c.map((w) => `${w.km}/${w.long}${w.quality ? "q" : ""}`).join(" "));
+    const nearly = chain([6, 12, 6, 14, 6, 0], {}, 0.88); // then one short run missed in the cut week: no cliff
+    if (process.env.SHOW) for (const [n, c] of Object.entries({ ok, missed, nearly, fever, none })) console.log(n, c.map((w) => `${w.km}/${w.long}${w.quality ? "q" : ""}`).join(" "));
     expect(Math.max(...missed.map((w) => w.km))).toBeGreaterThanOrEqual(80);
+    expect(nearly[1].quality).toBe(true);
+    expect(nearly[4].km).toBeGreaterThanOrEqual(65);
     expect(fever[2].quality).toBe(true);
     expect(none[4].km).toBeGreaterThanOrEqual(40);
     for (const c of [missed, fever, none]) c.slice(1, 5).forEach((w, i) => expect(w.km, `week ${i + 1}`).toBeGreaterThanOrEqual(Math.min(c[i].km, ok[i + 1].km)));

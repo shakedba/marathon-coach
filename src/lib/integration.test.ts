@@ -247,6 +247,13 @@ d("integration (postgres)", () => {
     await db.setStatus({ date: "2027-01-16", status: "skipped", reason: "tired" });
     expect(await loadDefaultDraft("2027-01-17")).toMatchObject({ ws, lower: true });
     await db.clearStatus("2027-01-16");
+    await db.clearStatus(fri);
+    await run(fri, 6);
+    expect(await loadDefaultDraft("2027-01-16")).toBeNull();
+    // TRX stopped for pain after the approval.
+    await db.addTrxLog({ date: "2027-01-16", session: "full", exercises: 9, rounds: 1, work: 40, rest: 20, minutes: 9, rpe: null, stopped: { pct: 30, round: 1, plannedMinutes: 28, reason: "pain" } });
+    expect(await loadDefaultDraft("2027-01-16")).toMatchObject({ ws, lower: true });
+    await db.q("DELETE FROM trx_log WHERE date = $1", ["2027-01-16"]);
     // The long run was cut short after the approval: 19 of 22 km.
     await run("2027-01-16", 19);
     expect(await loadDefaultDraft("2027-01-17")).toMatchObject({ ws, lower: true });

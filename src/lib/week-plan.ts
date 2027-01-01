@@ -141,7 +141,7 @@ export interface PastWeek { monday: string; km: number; longest: number }
  * (not pace). `earlier`: the two weeks before the last one. `trxPain`: a TRX workout was stopped for pain (a niggle).
  * 1. Short of the outline's km: the same share of next week's outline, or 10% over what was run if that is more
  *    (within 21 days of a race: what was run, no rise). Under 60%: easy running only. Never under 30% of the outline.
- *    A week that was already cut and run as written isn't held against the athlete: up to 30% over it, quality allowed.
+ *    A week that was already cut isn't held against the athlete: quality allowed from 80% of it, and the rise goes from 10% there to 30% when all of it was run.
  * 2. Ill: at most 75%. Fever: at most 70%, rest for 2 days after it, long run up to 16. Niggle: at most 85%. All three:
  *    easy only, other days up to 10 km (8 after a fever).
  * 3. Two or more signs of fatigue (easy run rated 6+, hard run rated 9+, skipped as tired): at most 90%.
@@ -161,7 +161,7 @@ export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatc
   const long = suggestion.find(isLong)!.km;
   const ratio = planned > 0 ? km / planned : 1;
   const own = weekKm(prev.map((d) => d.plan));
-  const ranCutWeek = own > 0 && own < planned * 0.97 && km >= own * 0.9;
+  const ranCutWeek = own > 0 && own < planned * 0.97 && km >= own * 0.8;
   const farBelow = ratio < 0.6 && !ranCutWeek;
   const skipped = (r: string) => prev.filter((d) => d.status?.status === "skipped" && d.status.reason === r);
   const fever = skipped("fever");
@@ -171,7 +171,7 @@ export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatc
 
   const peakKm = Math.round(Math.max(km, ...earlier.map((w) => w.km)));
   const peakShare = earlier.length ? Math.max(peakKm * 1.12, peakKm + 6) / total : 1;
-  const runShare = ratio < 0.97 ? (isTaper(monday) ? Math.min(1, km / total) : Math.max(ratio, (km * (ranCutWeek ? 1.3 : 1.1)) / total)) : 1;
+  const runShare = ratio < 0.97 ? (isTaper(monday) ? Math.min(1, km / total) : Math.max(ratio, (km * (ranCutWeek ? 0.3 + Math.min(1, km / own) : 1.1)) / total)) : 1;
   const share = Math.max(0.3, Math.min(1, runShare, peakShare, fever.length ? 0.7 : ill ? 0.75 : 1, niggle ? 0.85 : 1, tired >= 2 ? 0.9 : 1));
   const unwell = fever.length > 0 || ill || niggle;
   const easyOnly = unwell || farBelow;

@@ -62,10 +62,11 @@ export async function loadWeekDraft(ws: string, today: string) {
     return { monday, km: weekKm(w.week), longest: w.longest };
   });
   const current = planWeek(ws, curOv);
+  const trxPain = trx.filter((l) => l.stopped?.reason === "pain");
   // No outline (after the last race): nothing to draft from, so the form starts empty.
   const outlined = !!outlineFor(ws);
   const { choices: all, reasons, strength } = outlined
-    ? adaptWeek(ws, suggestWeek(ws, projected.week), prevDays, today, earlier, sov, trx.some((l) => l.stopped?.reason === "pain"))
+    ? adaptWeek(ws, suggestWeek(ws, projected.week), prevDays, today, earlier, sov, trxPain.length > 0)
     : { choices: Array.from({ length: 7 }, (): DayChoice => ({ kind: "rest", km: 0 })), reasons: [], strength: {} };
   const choices: (DayChoice | null)[] = all.map((c, i) => (addDays(ws, i) < today ? null : c));
   const peak = Math.max(weekKm(projected.week), ...earlier.map((w) => w.km));
@@ -73,7 +74,7 @@ export async function loadWeekDraft(ws: string, today: string) {
   // Approved early, then the week turned out worse: the draft is now lower than the approved week. Offered, never applied.
   const approved = saved ? todayLocal(new Date(saved.approvedAt)) : null;
   const worse = (d: DayMatch) => ["missed", "partial", "skipped"].includes(d.state) || (d.actualKm > 0 && d.actualKm < d.plan.km * 0.9) || fatigued(d);
-  const lower = !!approved && ws >= today && !check.block && check.km < weekKm(current) && prevDays.some((d) => d.date >= approved && worse(d));
+  const lower = !!approved && ws >= today && !check.block && check.km < weekKm(current) && (prevDays.some((d) => d.date >= approved && worse(d)) || trxPain.some((l) => l.date >= approved));
   return { ws, outlined, saved, current, currentKm: weekKm(current), prev: projected.week, peak, sov, pendingKm: Math.round(projected.pendingKm), choices, reasons, strength, check, lower };
 }
 export type WeekDraft = Awaited<ReturnType<typeof loadWeekDraft>>;
