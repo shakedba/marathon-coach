@@ -21,13 +21,14 @@ export function ExtraCard({ x, lang, status, caution, move, log }: {
   const strength = x.kind === "strength";
   const trx = x.trx;
   // A leg caution offers the upper body + core TRX instead (no more than 2 rounds).
+  const pre = caution?.legs ? undefined : x.pre; // no hops with a niggle
   const upper = strength && caution?.legs && !status && trx && trx.session !== "upper" ? trxHref(x.date, { session: "upper", rounds: Math.min(2, trx.rounds) }) : null;
   return (
     <div className="card">
       <div className="spread">
         <b>{strength ? "💪 " : "🧘 "}{pick(lang, x.title)}</b>
         <span className={`tag ${status ?? ""}`}>
-          {status ? t(status === "partial" ? "partly" : status === "done" ? "done" : "skipped") : `${x.minutes} ${t("min")}`}
+          {status ? t(status === "partial" ? "partly" : status === "done" ? "done" : "skipped") : `${x.minutes - (x.pre && !pre ? PLYO_MINUTES : 0)} ${t("min")}`}
         </span>
       </div>
       {caution && strength && (
@@ -42,10 +43,10 @@ export function ExtraCard({ x, lang, status, caution, move, log }: {
           <p className="muted" style={{ margin: "4px 0 0" }}>
             {x.exercises.length} {he ? "תרגילים" : "exercises"} · {trx.work} {he ? "שנ' עבודה" : "s work"} / {trx.rest} {he ? "מנוחה" : "rest"}
           </p>
-          {x.pre && (
+          {pre && (
             <p style={{ margin: "6px 0 0" }}>
               <b>{he ? "לפני ה-TRX: " : "Before the TRX: "}</b>
-              {x.pre.map((e) => `${pick(lang, e.name)} ${pick(lang, e.dose)}`).join(" · ")} ({PLYO_MINUTES} {t("min")})
+              {pre.map((e) => `${pick(lang, e.name)} ${pick(lang, e.dose)}`).join(" · ")} ({PLYO_MINUTES} {t("min")})
             </p>
           )}
           {!status && x.note && <p className="muted" style={{ margin: "4px 0 0" }}>{pick(lang, x.note)}</p>}

@@ -462,6 +462,14 @@ export const SESSIONS: Session[] = [
   },
 ];
 
+/** Upper body + core with its leg exercises left out, for a niggle (1 Jan 2027). */
+export const noLegs = (s: Session): Session => ({
+  ...s,
+  name: t("Upper body + core, no legs", "פלג גוף עליון + ליבה, בלי רגליים"),
+  sub: t("The squat and the lunge are left out because of the niggle you reported.", "בלי הסקוואט והלאנג', בגלל הכאב שדיווחת עליו."),
+  items: s.items.filter((x) => TRX[x.ex].area !== "legs"),
+});
+
 export const sessionById = (id: string) => SESSIONS.find((s) => s.id === id);
 
 /** The athlete's own workout from the exercise library. */
@@ -543,6 +551,31 @@ export interface Advice {
   why: Text;
 }
 
+const phaseOf = (date: string) => TLV_OUTLINE.find((w) => w.weekStart === weekStart(date))?.phase;
+
+/** Leg exercises × rounds; both sides count once, a repeated exercise counts each time. */
+export const legSets = (items: Item[], rounds: number) => items.filter((x) => TRX[x.ex].area === "legs").length * rounds;
+
+/** The most leg sets the coaches recommend on a date (1 Jan 2027); null when there should be no strength at all. `hardSoon`: a hard run tomorrow or the day after. */
+export function legLimit(date: string, hardSoon: boolean): { max: number; why: Text } | null {
+  if (!adviceFor(date).session) return null;
+  if (hardSoon) return { max: 4, why: t("Up to 4 is recommended: there's a hard run in the next two days.", "מומלץ עד 4, כי יש ריצה קשה ביומיים הקרובים.") };
+  if (["Cutback", "Taper"].includes(phaseOf(date)?.en ?? "")) return { max: 6, why: t("In a cutback or taper week, up to 6 is recommended.", "בשבוע הורדה או טייפר מומלץ עד 6.") };
+  return { max: 12, why: t("Up to 12 is recommended.", "מומלץ עד 12.") };
+}
+
+const NO_MORE_ROUNDS_FROM = "2027-02-01";
+/**
+ * From 1 Feb 2027 until the marathon no rounds are added: the most to do of a workout, null outside that time.
+ * `usual`: its recommended rounds. An own workout may keep what was finished of it in the last 3 weeks.
+ */
+export function roundsCap(date: string, s: Session, usual: number, logs: LoggedTrx[], lang: Lang): number | null {
+  if (date < NO_MORE_ROUNDS_FROM || date > RACES[1].date) return null;
+  if (s.id !== "custom") return usual;
+  const name = pick(lang, s.name);
+  return Math.max(3, ...logs.filter((l) => l.session === "custom" && !l.stopped && diffDays(date, l.date) <= 21 && logName(l, lang) === name).map((l) => l.rounds));
+}
+
 /** Suggested TRX dose for a date, from the Tel Aviv outline phase. */
 export function adviceFor(date: string): Advice {
   const race = RACES.find((r) => {
@@ -550,14 +583,13 @@ export function adviceFor(date: string): Advice {
     return d >= 0 && d < 10;
   });
   if (race) return { session: null, perWeek: 0, rounds: 0, why: t("Last 10 days before a race: no strength work.", "10 הימים האחרונים לפני מרוץ: בלי חיזוקים.") };
-  const ws = weekStart(date);
-  const week = TLV_OUTLINE.find((w) => w.weekStart === ws);
-  const phase = week?.phase.en ?? "";
+  const week = phaseOf(date);
+  const phase = week?.en ?? "";
   if (phase === "Recovery") return { session: "light", perWeek: 2, rounds: 2, why: t("Recovery after Haifa: light, finish fresh.", "התאוששות אחרי חיפה: קל, לסיים רענן.") };
-  if (phase === "Cutback" || phase === "Taper") return { session: "light", perWeek: 1, rounds: 2, why: t(`${phase} week: once, light.`, `שבוע ${week!.phase.he}: פעם אחת, קל.`) };
+  if (phase === "Cutback" || phase === "Taper") return { session: "light", perWeek: 1, rounds: 2, why: t(`${phase} week: once, light.`, `שבוע ${week!.he}: פעם אחת, קל.`) };
   if (phase === "Race") return { session: null, perWeek: 0, rounds: 0, why: t("Race week: rest.", "שבוע המרוץ: מנוחה.") };
   if (phase === "Return") return { session: "full", perWeek: 2, rounds: 2, why: t("Back to training: full body, 2 rounds.", "חזרה לאימונים: כל הגוף, 2 סבבים.") };
-  if (week) return { session: "full", perWeek: 2, rounds: 3, why: t(`${week.phase.en} week: Tuesday full body (A and B alternate by week), Thursday upper body + core, 1 round.`, `שבוע ${week.phase.he}: ביום ג' כל הגוף (A ו-B לסירוגין לפי שבוע), ביום ה' עליון + ליבה, סבב אחד.`) };
+  if (week) return { session: "full", perWeek: 2, rounds: 3, why: t(`${week.en} week: Tuesday full body (A and B alternate by week), Thursday upper body + core, 1 round.`, `שבוע ${week.he}: ביום ג' כל הגוף (A ו-B לסירוגין לפי שבוע), ביום ה' עליון + ליבה, סבב אחד.`) };
   return { session: "full", perWeek: 2, rounds: 2, why: t("Twice a week after easy runs.", "פעמיים בשבוע אחרי ריצות קלות.") };
 }
 
