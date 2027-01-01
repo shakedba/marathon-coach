@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkChatChanges, parseChanges, weeksTouched, type ChatChange } from "./chat-plan";
+import { checkChatChanges, sameCard, parseChanges, weeksTouched, type ChatChange } from "./chat-plan";
 import { planWeek } from "./plan";
 
 const TODAY = "2026-12-21"; // Monday
@@ -80,5 +80,14 @@ describe("checkChatChanges", () => {
 
   it("nothing is checked against a week that wasn't loaded", () => {
     expect(checkChatChanges([{ action: "set", date: "2026-12-30", kind: "easy", km: 8 }], {}, TODAY).block?.en).toMatch(/not loaded/);
+  });
+
+  it("sameCard: a changed day or warning makes the card outdated; key order and other days of the week don't", () => {
+    const change = [{ action: "set" as const, date: "2026-12-24", kind: "tempo" as const, km: 10, x: 5 }];
+    const shown = check(change);
+    const stored = { lines: shown.lines.map((l) => ({ after: { he: l.after.he, en: l.after.en }, before: l.before, date: l.date })), warnings: shown.warnings };
+    expect(sameCard(stored, check(change))).toBe(true);
+    expect(sameCard({ ...stored, warnings: [] }, check(change))).toBe(false);
+    expect(sameCard({ ...stored, lines: [{ ...stored.lines[0], before: { en: "x", he: "אחר" } }] }, check(change))).toBe(false);
   });
 });

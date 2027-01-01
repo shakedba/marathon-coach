@@ -15,10 +15,16 @@ import { applyMobilityMove } from "@/lib/mobility-move";
 import { checkWeek, parseChoice } from "@/lib/week-plan";
 import { isIsoDate } from "@/lib/dayview";
 import { getLang } from "@/lib/lang";
-import { checkChatChanges, parseChanges, weeksTouched } from "@/lib/chat-plan";
+import { isValidSession, SESSION_COOKIE } from "@/lib/auth";
+import { checkChatChanges, parseChanges, sameCard, weeksTouched } from "@/lib/chat-plan";
 import { withDecision } from "@/lib/chat-store";
 import { loadPlanWeeks } from "@/lib/data";
 
+
+/** First line of every action: the coach bubble is in the root layout, which also wraps the public /login page. */
+async function requireSession() {
+  if (!(await isValidSession((await cookies()).get(SESSION_COOKIE)?.value))) throw new Error("not signed in");
+}
 
 function dateParam(form: FormData): string {
   const v = String(form.get("date") ?? "");
@@ -27,11 +33,13 @@ function dateParam(form: FormData): string {
 }
 
 export async function setLang(form: FormData) {
+  await requireSession();
   (await cookies()).set("lang", form.get("lang") === "en" ? "en" : "he", { maxAge: 60 * 60 * 24 * 365, path: "/" });
   revalidatePath("/", "layout");
 }
 
 export async function markDone(form: FormData) {
+  await requireSession();
   const date = dateParam(form);
   const f = Number(form.get("feel"));
   const feel = Number.isInteger(f) && f >= 1 && f <= 10 ? f : undefined;
@@ -43,6 +51,7 @@ export async function markDone(form: FormData) {
 
 /** Undo a done/skipped mark so the day can be answered again (a mistaken tap). */
 export async function clearStatus(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const date = dateParam(form);
   if (date > todayLocal()) return { ok: false };
   await db.clearStatus(date);
@@ -53,6 +62,7 @@ export async function clearStatus(form: FormData): Promise<{ ok: boolean; messag
 
 /** Skip with a reason -> store status and create a rebalance proposal for approval. */
 export async function markSkipped(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const date = dateParam(form);
   const skip = parseSkip(form.get("reason"), form.get("note"));
   if (!skip) return { ok: false, message: (await getLang()) === "he" ? "צריך לכתוב מה קרה." : "Write what happened." };
@@ -68,6 +78,7 @@ export async function markSkipped(form: FormData): Promise<{ ok: boolean; messag
 }
 
 export async function decideProposal(form: FormData) {
+  await requireSession();
   const id = Number(form.get("id"));
   if (!Number.isInteger(id) || id <= 0) return;
   const accept = form.get("decision") === "accept";
@@ -86,6 +97,7 @@ export async function decideProposal(form: FormData) {
 }
 
 export async function syncNow(): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const r = await syncAll();
   revalidatePath("/", "layout");
   if (r.skipped) return { ok: true, message: r.skipped };
@@ -95,6 +107,7 @@ export async function syncNow(): Promise<{ ok: boolean; message?: string }> {
 
 /** Privacy: wipe everything stored (requires typing DELETE). */
 export async function deleteEverything(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   if (form.get("confirm") !== "DELETE") return { ok: false, message: "Type DELETE to confirm / הקלד DELETE לאישור" };
   await db.deleteAllData();
   revalidatePath("/", "layout");
@@ -103,6 +116,7 @@ export async function deleteEverything(form: FormData): Promise<{ ok: boolean; m
 
 /** Strength / mobility: done, skipped, partly done (strength only), or cleared. */
 export async function markExtra(form: FormData) {
+  await requireSession();
   const date = dateParam(form);
   const kind = String(form.get("kind"));
   if (kind !== "strength" && kind !== "mobility") throw new Error("bad kind");
@@ -131,6 +145,7 @@ async function repushGarmin(): Promise<boolean> {
 }
 
 export async function editWorkout(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const lang = await getLang();
   const date = String(form.get("date") ?? "");
   const op = parseOp(String(form.get("op") ?? ""));
@@ -149,6 +164,7 @@ export async function editWorkout(form: FormData): Promise<{ ok: boolean; messag
 
 /** Add, remove or bring a missed strength session to a day; re-sends the calendar to the watch. */
 export async function editStrength(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const lang = await getLang();
   const date = String(form.get("date") ?? "");
   const op = parseStrengthOp(String(form.get("op") ?? ""));
@@ -166,6 +182,7 @@ export async function editStrength(form: FormData): Promise<{ ok: boolean; messa
 
 /** Move a skipped mobility session to a later day without one (mobility stays in the app: nothing to send to the watch). */
 export async function moveMobility(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const lang = await getLang();
   const from = String(form.get("date") ?? "");
   const to = String(form.get("to") ?? "");
@@ -182,6 +199,7 @@ export async function moveMobility(form: FormData): Promise<{ ok: boolean; messa
 
 /** Approve a week written in the app: same checks as the preview, then save and re-send to the watch. */
 export async function saveWeek(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const lang = await getLang();
   const ws = String(form.get("w") ?? "");
   if (!isIsoDate(ws) || weekStart(ws) !== ws) return { ok: false };
@@ -206,6 +224,7 @@ export async function saveWeek(form: FormData): Promise<{ ok: boolean; message?:
 }
 
 export async function revertDay(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const lang = await getLang();
   const date = String(form.get("date") ?? "");
   if (!isIsoDate(date)) return { ok: false };
@@ -230,6 +249,7 @@ export async function revertDay(form: FormData): Promise<{ ok: boolean; message?
  * on a day undoes it. Dismiss only records the answer. Approving counts as the athlete's approval.
  */
 export async function answerChatProposal(chatId: number, index: number, approve: boolean): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const lang = await getLang();
   if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(index)) return { ok: false };
   const chat = await db.getCoachChat(chatId);
@@ -237,10 +257,12 @@ export async function answerChatProposal(chatId: number, index: number, approve:
   if (!chat || !turns) return { ok: false };
   let message: string | undefined;
   if (approve) {
-    const changes = parseChanges(chat.turns[index].proposal!.changes);
+    const shown = chat.turns[index].proposal!;
+    const changes = parseChanges(shown.changes);
     if (!changes) return { ok: false };
     const r = checkChatChanges(changes, await loadPlanWeeks(weeksTouched(changes)), todayLocal());
     if (r.block) return { ok: false, message: r.block[lang] };
+    if (!sameCard(shown, r)) return { ok: false, message: lang === "he" ? "התוכנית השתנתה מאז ההצעה. לבקש מהמאמן הצעה חדשה." : "The plan changed since this proposal. Ask the coach for a new one." };
     for (const x of r.writes) await db.setOverride(x.w, x.reason);
     const pushed = await repushGarmin();
     revalidatePath("/", "layout");
@@ -251,6 +273,7 @@ export async function answerChatProposal(chatId: number, index: number, approve:
 }
 
 export async function rateEffort(form: FormData): Promise<{ ok: boolean; message?: string }> {
+  await requireSession();
   const date = String(form.get("date") ?? "");
   const f = Number(form.get("feel"));
   if (!isIsoDate(date) || !Number.isInteger(f) || f < 1 || f > 10) return { ok: false };
@@ -269,6 +292,7 @@ export async function rateEffort(form: FormData): Promise<{ ok: boolean; message
  * done, or partly done when it was stopped early.
  */
 export async function logTrx(input: unknown): Promise<{ ok: boolean; id?: number }> {
+  await requireSession();
   const { parseTrxLog } = await import("@/lib/trx");
   const v = parseTrxLog(input, todayLocal());
   if (!v) return { ok: false };
@@ -286,6 +310,7 @@ export type PushResult = { target: "garmin" | "strava"; ok: boolean; id?: string
  * (for sessions done without starting the watch). Each target is sent at most once.
  */
 export async function pushTrx(input: unknown): Promise<{ ok: boolean; results: PushResult[] }> {
+  await requireSession();
   const { parseStartLocal, trxActivity } = await import("@/lib/trx");
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const id = Number(o.id);
@@ -351,6 +376,7 @@ export async function pushTrx(input: unknown): Promise<{ ok: boolean; results: P
 
 /** "My workout" is kept in the account so it shows on every device. */
 export async function saveTrxCustom(ids: unknown): Promise<{ ok: boolean }> {
+  await requireSession();
   const { parseItems } = await import("@/lib/trx");
   await db.kvSet("trx_custom", parseItems(ids).map((x) => x.ex));
   return { ok: true };

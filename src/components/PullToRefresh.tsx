@@ -16,7 +16,7 @@ export function PullToRefresh() {
     if (off) return;
     const set = (v: number) => { pullRef.current = v; setPull(v); };
     const down = (e: TouchEvent) => {
-      start.current = window.scrollY <= 0 && e.touches.length === 1 ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null;
+      start.current = window.scrollY <= 0 && e.touches.length === 1 && !(e.target as Element).closest("dialog") ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null;
     };
     const move = (e: TouchEvent) => {
       if (!start.current) return;

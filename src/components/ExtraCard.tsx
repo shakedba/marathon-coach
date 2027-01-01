@@ -23,7 +23,7 @@ export function ExtraCard({ x, lang, status, caution, garmin, move, log }: {
   const trx = x.trx;
   return (
     <div className="card">
-      <div className="spread">
+      <div className="spread extra-head">
         <b>{strength ? "💪 " : "🧘 "}{pick(lang, x.title)}</b>
         <span className={`tag ${status ?? ""}`}>
           {status ? t(status === "partial" ? "partly" : status === "done" ? "done" : "skipped") : `${x.minutes} ${t("min")}`}

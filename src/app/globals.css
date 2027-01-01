@@ -92,7 +92,7 @@ table.segs { margin-top: 8px; }
 table.segs td, table.segs th { padding: 4px 6px; text-align: start; }
 
 /* ---- B1: lean home + basic UX ---- */
-main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+main { padding-bottom: calc(156px + env(safe-area-inset-bottom)); }
 button, .btn { min-height: 44px; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 html { scroll-behavior: smooth; }
@@ -173,7 +173,8 @@ details.why > summary { cursor: pointer; color: var(--accent); font-size: .85rem
 .coach { border-color: var(--line); }
 
 /* ---- TRX mini app (/trx): full screen, no tab bar ---- */
-main:has(> .trx) { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+main:has(> .trx) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+main:has(> .trx-play:not(.done)) { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .trx-top { display: flex; justify-content: space-between; align-items: center; min-height: 36px; }
 button.link, a.link { background: none; border: 0; padding: 6px 0; color: var(--accent); text-decoration: none; font: inherit; cursor: pointer; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -283,6 +284,7 @@ details.sub > summary { cursor: pointer; padding: 4px 0; }
 .trx-week { list-style: none; padding: 0; margin: 6px 0 0; }
 .trx-week li { padding: 2px 0; }
 .half-mark { width: 0.95em; height: 0.95em; vertical-align: -0.12em; }
+.extra-head .tag { flex: none; white-space: nowrap; }
 .extra-actions { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
 .extra-actions button { min-height: 44px; padding-inline: 6px; }
 
@@ -335,14 +337,35 @@ fieldset.week-day legend { font-weight: 600; padding-inline: 4px; }
 .chat-examples .chip { text-align: start; }
 .chat-proposal { border-color: var(--accent); width: 100%; }
 .chat-warn { margin: 8px 0 0; padding-inline-start: 0; list-style: none; color: var(--warn); font-size: .9rem; }
-.chat-form { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); background: var(--bg); padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+.chat-form { padding: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
 .chat-form textarea { font: inherit; width: 100%; field-sizing: content; min-block-size: 2lh; max-block-size: 8lh; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); resize: none; }
-.chat-bar { justify-content: flex-end; gap: 8px; }
 .chat-history ul { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
-.chat-history a { color: inherit; text-decoration: none; display: block; padding: 4px 0; }
+.chat-history button.link { color: inherit; text-align: start; width: 100%; min-height: 44px; }
 .chat-thumbs { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .msg.me .chat-thumbs { justify-content: flex-end; margin-block-end: 4px; }
 .chat-thumbs li { position: relative; }
 .chat-thumbs img { display: block; block-size: 72px; inline-size: auto; max-inline-size: 140px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .chat-thumb-x { position: absolute; inset-block-start: -8px; inset-inline-end: -8px; inline-size: 26px; block-size: 26px; padding: 0; border-radius: 50%; line-height: 1; }
 .chat-shots { font-size: .85rem; margin-block-end: 4px; }
+.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+.chat-note { margin: 8px 0 0; color: var(--good); font-weight: 600; }
+.chat-note.bad { color: var(--bad); }
+
+/* The coach bubble and its sheet: above the tab bar; lower on /trx, which has none. */
+.coach-fab { position: fixed; z-index: 4; inset-inline-end: 14px; inset-block-end: calc(76px + env(safe-area-inset-bottom)); inline-size: 56px; block-size: 56px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px #0004; }
+body:has(main > .trx) .coach-fab { inset-block-end: calc(14px + env(safe-area-inset-bottom)); }
+/* Out of the way while typing (it would sit on the keyboard) and during a running workout. */
+body:has(main :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="hidden"])):focus) .coach-fab,
+body:has(.trx-play:not(.done)) .coach-fab { display: none; }
+.coach-dot { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 16px; block-size: 16px; border-radius: 50%; border: 2px solid var(--bg); background: var(--good); }
+.coach-dot.failed { background: var(--bad); }
+.coach-dlg { position: fixed; inset: auto 0; top: calc(var(--vvt, 0px) + var(--vvh, 100dvh) * .1); height: calc(var(--vvh, 100dvh) * .9); width: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 18px 18px 0 0; padding: 12px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--ink); text-align: start; }
+.coach-dlg[open] { display: flex; flex-direction: column; }
+/* MANDATORY pair (Modern Web Guidance, dialog): keep scroll gestures from reaching the page behind. */
+.coach-dlg:modal { overscroll-behavior: contain; }
+.coach-dlg::backdrop { background: #0f111599; overflow: hidden; overscroll-behavior: contain; }
+.coach-head { display: flex; align-items: center; gap: 8px; padding-block-end: 8px; border-block-end: 1px solid var(--line); }
+.coach-head h1 { margin: 0; margin-inline-end: auto; outline: none; }
+@media (min-width: 640px) {
+  .coach-dlg { inset: auto; inset-inline-end: 24px; inset-block-end: 24px; top: auto; width: 480px; height: min(640px, calc(100dvh - 48px)); border-radius: 18px; }
+}

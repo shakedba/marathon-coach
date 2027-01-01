@@ -313,6 +313,14 @@ d("integration (postgres)", () => {
     expect((await db.coachChats()).map((c) => c.id)).toEqual([a, b]);
     expect(await db.getCoachChat(a)).toEqual({ id: a, title: "first", turns: [{ role: "user", text: "a", images: 1 }, { role: "assistant", text: "ok", proposal: null }] });
     expect(await db.getCoachChat(b + 1000)).toBeNull();
+
+    // What the bubble loads: the latest chat, one by id, or an empty one; always with the list.
+    const { GET } = await import("@/app/api/coach/chat/route");
+    const get = async (c: string) => (await GET(new Request(`http://localhost/api/coach/chat${c}`))).json();
+    expect(await get("?c=latest")).toMatchObject({ id: a, turns: [{ text: "a" }, { text: "ok" }], chats: [{ id: a }, { id: b }] });
+    expect(await get(`?c=${b}`)).toMatchObject({ id: b, turns: [{ text: "b" }] });
+    expect(await get("?c=new")).toMatchObject({ id: null, turns: [], chats: [{ id: a }, { id: b }] });
+    expect(await get(`?c=${b + 1000}`)).toMatchObject({ id: null, turns: [] });
   });
 
   it("delete all data wipes everything", async () => {

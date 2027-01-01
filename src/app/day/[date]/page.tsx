@@ -23,7 +23,6 @@ import { getLang } from "@/lib/lang";
 import { isTaper } from "@/lib/plan";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60; // an answer also updates the watch
 
 const fmtDate = (d: string) => d.split("-").reverse().join("/");
 
@@ -162,7 +161,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
           : <MobilityMoveOffer from={date} {...mobilityMoves} today={today} lang={lang} />} />
       ))}
       {date >= today && !op && extraStatus[`${date}:strength`] !== "done" && extraStatus[`${date}:strength`] !== "partial" && (
-        <EditStrength date={date} today={today} lang={lang} op={sop} state={{ week, sov: strength, status: extraStatus }} />
+        <EditStrength date={date} today={today} lang={lang} op={sop} state={{ week, sov: strength, status: extraStatus }} legless={niggles.legless} />
       )}
 
       {w && (w.sleepScore || w.hrvAvg || w.restingHr || w.bodyBatteryHigh || w.acuteLoad) ? (
