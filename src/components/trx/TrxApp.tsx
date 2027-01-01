@@ -104,7 +104,9 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
         <Link href="/more" className="link">{he ? "› מאמן מרתון" : "‹ Marathon Coach"}</Link>
       </div>
       <h1>TRX</h1>
-      {(caution || !advice.session) && <div className="banner">{L(caution ?? advice.why)}</div>}
+      {!advice.session && <div className="banner">{L(advice.why)}</div>}
+      {/* "Core and upper body only" would read as a go-ahead when there should be no strength at all. */}
+      {caution && (advice.session || !caution.legs) && <div className="banner">{L(caution)}</div>}
 
       {paused && (
         <div className="card trx-replaces">
@@ -188,7 +190,7 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
           {he ? `כ-${minutes} דקות. תרגיל לכל צד: ${Math.max(20, set.work - 10)} שנ' לכל צד.` : `About ${minutes} min. One-side exercises: ${Math.max(20, set.work - 10)} s per side.`}
         </p>
         {minutes > LIMITS.minutes && <p role="alert" style={{ margin: "8px 0 0", color: "var(--bad)" }}>{he ? "יותר מ-3 שעות: להפחית סבבים." : "Over 3 hours: take off some rounds."}</p>}
-        <p style={{ margin: "10px 0 0" }}>⚠️ {he ? "לבדוק שהעוגן והאבזמים נעולים. לעצור אם כואב." : "Check that the anchor and buckles are locked. Stop if it hurts."}</p>
+        <p style={{ margin: "10px 0 0" }}>⚠️ {he ? "לבדוק שהעוגן יציב והאבזמים נעולים. לעצור אם כואב." : "Check that the anchor is firm and the buckles are locked. Stop if it hurts."}</p>
         <details className="sub">
           <summary>{he ? "חימום וכניסה לעריסות" : "Warm-up and foot cradles"}</summary>
           <p className="muted" style={{ margin: "4px 0 0" }}>{he ? "לא ישר אחרי ריצה? 3-5 דקות קודם: סקוואט קל, כפיפות מהאגן וחתירה קלה." : "Not straight after a run? 3-5 min first: easy squats, hip hinges and light rows."}</p>
@@ -321,9 +323,10 @@ function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string
 function Rounds({ he, value, onChange }: { he: boolean; value: number; onChange: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null); // while typing
   const [bad, setBad] = useState(false);
+  const before = useRef(value); // "25" passes through a valid "2": a wrong number goes back to this one
   const ok = (n: number) => Number.isInteger(n) && n >= 1 && n <= LIMITS.rounds;
   const label = he ? "סבבים" : "Rounds";
-  const step = (d: number) => { setBad(false); onChange(value + d); };
+  const step = (d: number) => { setBad(false); setText(null); before.current = value + d; onChange(value + d); };
   return (
     <>
       <div className="spread trx-step">
@@ -331,15 +334,15 @@ function Rounds({ he, value, onChange }: { he: boolean; value: number; onChange:
         <span className="trx-rounds">
           <button onClick={() => step(-1)} disabled={value <= 1} aria-label={he ? "פחות סבב" : "One round less"}>−</button>
           <input id="trx-rounds" type="text" inputMode="numeric" autoComplete="off" maxLength={2} value={text ?? value} aria-invalid={bad} aria-describedby="trx-rounds-msg"
-            onFocus={(e) => e.target.select()}
+            onFocus={(e) => { before.current = value; e.target.select(); }}
             onChange={(e) => { setText(e.target.value); const n = Number(e.target.value); if (ok(n)) { setBad(false); onChange(n); } }}
-            onBlur={() => { if (text !== null) setBad(!ok(Number(text))); setText(null); }} />
+            onBlur={() => { if (text !== null && !ok(Number(text))) { setBad(true); onChange(before.current); } setText(null); }} />
           <button onClick={() => step(1)} disabled={value >= LIMITS.rounds} aria-label={he ? "עוד סבב" : "One more round"}>+</button>
         </span>
       </div>
       <p id="trx-rounds-msg" role="status" className="muted" style={{ margin: 0, color: bad ? "var(--bad)" : undefined }}>
         {bad ? (he ? `מספר שלם בין 1 ל-${LIMITS.rounds}. נשאר ${value}.` : `A whole number from 1 to ${LIMITS.rounds}. Kept ${value}.`)
-          : value > 3 ? (he ? "מעל 3 סבבים: להוסיף סבב או שניים בשבוע, לא בבת אחת." : "Over 3 rounds: add one or two a week, not all at once.") : ""}
+          : value > 3 ? (he ? "מעל 3 סבבים: להוסיף סבב אחד בשבוע, לא בבת אחת." : "Over 3 rounds: add one a week, not all at once.") : ""}
       </p>
     </>
   );

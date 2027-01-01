@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { logTrx } from "@/app/actions";
 import { pick } from "@/lib/i18n";
-import { clockSec, itemDose, logMinutes, minutesOf, parseItems, progressAt, STOP_REASON_LABEL, STOP_REASONS, TRX, timeline, totalSec, type Block, type Session, type Settings, type StopReason } from "@/lib/trx";
+import { clockSec, hasOwnDose, itemDose, logMinutes, minutesOf, parseItems, progressAt, STOP_REASON_LABEL, STOP_REASONS, TRX, timeline, totalSec, type Block, type Session, type Settings, type StopReason } from "@/lib/trx";
 import type { Lang } from "@/lib/types";
 import { useToast } from "../Toast";
 import { ExerciseCard } from "./ExerciseCard";
@@ -78,6 +78,9 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   const b: Block | undefined = blocks[i];
   const loud = mode !== "night";
   const again = b?.kind === "rest" && blocks[i - 1]?.ex === b.ex; // the same exercise back to back
+  const againText = b && TRX[b.ex].perSide
+    ? (he ? "אותו תרגיל שוב, חוזרים לצד הראשון" : "Same exercise again, back to the first side")
+    : (he ? "אותו תרגיל שוב, נשארים ברצועות" : "Same exercise again, stay in the straps");
 
   useEffect(() => {
     try { const m = localStorage.getItem(MODE_KEY); if (m === "voice" || m === "beeps" || m === "night") setMode(m); } catch { /* ignore */ }
@@ -161,7 +164,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
       say(he ? `סבב ${doneR} הושלם. מנוחה. הבא: ${name}` : `Round ${doneR} done. Rest. Next: ${name}`);
     } else {
       buzz([100, 80, 100]);
-      say(again ? (he ? "מנוחה. אותו תרגיל שוב, נשארים ברצועות" : "Rest. Same exercise again, stay in the straps") : (he ? "מנוחה. הבא: " : "Rest. Next: ") + name);
+      say(again ? `${he ? "מנוחה" : "Rest"}. ${againText}` : (he ? "מנוחה. הבא: " : "Rest. Next: ") + name);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i]);
@@ -301,7 +304,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
         <bdi>{L(TRX[b.ex].name)}</bdi>
         <span className="muted trx-pos"> · <bdi>{b.item + 1}/{nItems}</bdi></span>
       </div>
-      {again && <p className="muted" style={{ textAlign: "center", margin: "0 0 8px" }}>{he ? "אותו תרגיל שוב: נשארים ברצועות." : "Same exercise again: stay in the straps."}</p>}
+      {again && <p className="muted" style={{ textAlign: "center", margin: "0 0 8px" }}>{againText}</p>}
       {isRest && (
         <div className="row" style={{ justifyContent: "center", marginBottom: 8 }}>
           <button onClick={() => addTime(15)}>+15 {he ? "שנ'" : "s"}</button>
@@ -386,6 +389,7 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
 }) {
   // Local wall-clock start of the workout (end minus its length), as the device shows it.
   const [startLocal] = useState(() => new Date((endedAt ?? Date.now()) - minutes * 60_000).toLocaleString("sv-SE").replace(" ", "T").slice(0, 19));
+  const [shownAt] = useState(() => performance.now());
   const [reason, setReason] = useState<StopReason | null>(null);
   const [logId, setLogId] = useState<number | null>(null);
   const he = lang === "he";
@@ -411,7 +415,9 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
     toast("success", replaces ? (he ? `נשמר, ו"\u2067${replaces.title}\u2069" ${marked}` : `Saved, "\u2066${replaces.title}\u2069" ${marked}`) : (he ? "האימון נשמר ביומן" : "Workout saved"));
   };
   return (
-    <div className={`trx trx-play done${night ? " night" : ""}`}>
+    <div className={`trx trx-play done${night ? " night" : ""}`}
+      // The second tap of a double "Done" must not leave without saving.
+      onClickCapture={(e) => { if (performance.now() - shownAt < 600) { e.stopPropagation(); e.preventDefault(); } }}>
       {stopped ? (
         <>
           <div className="trx-big" aria-hidden>◐</div>
@@ -439,7 +445,7 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
             </>
           )}
           <b>{he ? "כמה קשה היה?" : "How hard was it?"}</b>
-          <p className="muted" style={{ margin: "2px 0 8px" }}>{he ? "1 קל מאוד · 5 בינוני · 10 מקסימלי. לחיצה על מספר שומרת, והדירוג מכוונן את זמן העבודה באימון הבא." : "1 very easy · 5 moderate · 10 max. Tapping a number saves; it tunes the work time next time."}</p>
+          <p className="muted" style={{ margin: "2px 0 8px" }}>{he ? "1 קל מאוד · 5 בינוני · 10 מקסימלי. לחיצה על מספר שומרת" : "1 very easy · 5 moderate · 10 max. Tapping a number saves"}{hasOwnDose(session.items) ? "." : he ? ", והדירוג מכוונן את זמן העבודה באימון הבא." : "; it tunes the work time next time."}</p>
           <div className="chips five" role="group" aria-label={he ? "דירוג מאמץ" : "Effort rating"}>
             {Array.from({ length: 10 }, (_, k) => k + 1).map((n) => (
               <button key={n} disabled={busy !== null} aria-busy={busy === n || undefined} onClick={() => save(n)}>{n}</button>

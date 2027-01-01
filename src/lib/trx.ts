@@ -489,7 +489,7 @@ export const PREP = 10;
 export const SWITCH = 8;
 /** Per-side blocks are shorter so a round doesn't drag. */
 export const sideWork = (work: number) => Math.max(20, work - 10);
-/** Least rest when moving between the handles and the foot cradles. */
+/** Least time to move between the handles and the foot cradles, or to get into the cradles at the start. */
 export const REGRIP = 30;
 /** A reps block waits for "Done"; this estimate serves only the progress bar and the workout's length. */
 export const REP_SEC = 4;
@@ -515,7 +515,7 @@ export const clockSec = (b: Block) => (b.reps ? REPS_MAX_SEC : b.sec);
 export function timeline(s: Session, set: Settings): Block[] {
   const items = s.items;
   if (!items.length) return [];
-  const out: Block[] = [{ kind: "prep", sec: PREP, round: 1, item: 0, ex: items[0].ex }];
+  const out: Block[] = [{ kind: "prep", sec: grip(items[0].ex) === "feet" ? REGRIP : PREP, round: 1, item: 0, ex: items[0].ex }];
   for (let round = 1; round <= set.rounds; round++) {
     items.forEach(({ ex, sec, reps }, item) => {
       const e = TRX[ex];
@@ -730,8 +730,10 @@ export interface ActivityDraft { name: string; description: string; startLocal: 
 export function trxActivity(l: LoggedTrx, startLocal: string, lang: Lang): ActivityDraft {
   const he = lang === "he";
   const name = `TRX · ${logName(l, lang)}`;
+  const items = l.workout?.items ?? parseItems(l.exIds);
   const lines = [
-    he ? `${l.rounds} סבבים × ${l.exercises} תרגילים · ${l.work} שנ' עבודה / ${l.rest} שנ' מנוחה` : `${l.rounds} rounds × ${l.exercises} exercises · ${l.work}s work / ${l.rest}s rest`,
+    (he ? `${l.rounds} סבבים × ${l.exercises} תרגילים` : `${l.rounds} rounds × ${l.exercises} exercises`)
+      + (hasOwnDose(items) ? "" : he ? ` · ${l.work} שנ' עבודה / ${l.rest} שנ' מנוחה` : ` · ${l.work}s work / ${l.rest}s rest`),
   ];
   if (l.stopped) {
     lines.push(he
@@ -739,7 +741,6 @@ export function trxActivity(l: LoggedTrx, startLocal: string, lang: Lang): Activ
       : `Stopped early: about ${l.stopped.pct}% of the workout (round ${l.stopped.round} of ${l.rounds})${l.stopped.reason ? ` · ${STOP_REASON_LABEL[l.stopped.reason].en.toLowerCase()}` : ""}`);
   }
   if (l.rpe) lines.push(`RPE ${l.rpe}/10`);
-  const items = l.workout?.items ?? parseItems(l.exIds);
   if (items.length) lines.push(items.map((x) => [pick(lang, TRX[x.ex].name), itemDose(x, lang)].filter(Boolean).join(" ")).join(" · "));
   lines.push(he ? "נרשם ממאמן המרתון (בלי שעון)" : "Logged from Marathon Coach (no watch)");
   return { name, description: lines.join("\n"), startLocal, durationSec: l.minutes * 60 };

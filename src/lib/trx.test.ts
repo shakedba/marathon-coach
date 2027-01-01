@@ -215,6 +215,8 @@ describe("own workout and rounds", () => {
     const b = timeline(customSession(["row", "squat", "plank", "bulgarian", "lunge"], 1), { ...DEFAULTS, rounds: 1 });
     expect(b.filter((x) => x.kind === "rest").map((x) => x.sec)).toEqual([20, REGRIP, 20, REGRIP]);
     expect(b.filter((x) => x.kind === "switch").map((x) => [x.ex, x.sec])).toEqual([["bulgarian", 15], ["lunge", 8]]);
+    expect(b[0].sec).toBe(PREP);
+    expect(timeline(customSession(["plank"]), DEFAULTS)[0].sec).toBe(REGRIP); // starts in the cradles
   });
 
   it("the dose reads right in Hebrew", () => {
@@ -421,6 +423,7 @@ describe("an own workout in the log (1 Jan 2027)", () => {
     const a = trxActivity(log, "2026-12-22T07:00:00", "he");
     expect(a.name).toBe("TRX · קצר");
     expect(a.description).toContain("חתירה TRX 8 חזרות · חתירה TRX 8 חזרות · סקוואט TRX");
+    expect(a.description).not.toContain("40 שנ'"); // it has its own doses
     expect(parseTrxLog({ ...raw, session: "full" }, "2026-12-22")!.log.workout).toBeUndefined();
   });
 
