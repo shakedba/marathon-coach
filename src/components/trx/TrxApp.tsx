@@ -30,9 +30,9 @@ type View =
 /** The planned strength session this workout is for (TRX is the default from 18 Dec 2026); `pre`: done before it. */
 export interface Replaces { date: string; title: string; today: boolean; pre?: string | null }
 
-export function TrxApp({ lang, advice, week, initial, replaces, today, account, links, caution, date, legs }: {
+export function TrxApp({ lang, advice, week, initial, replaces, today, account, links, caution, noLegs: niggle, date, legs }: {
   lang: Lang; advice: Advice; week: { date: string; title: string; minutes: number }[]; initial: { session: Session["id"]; rounds: number } | null; replaces: Replaces | null;
-  today: string; account: { custom: string[] | null; logs: LoggedTrx[] }; links: Links; caution: Caution | null;
+  today: string; account: { custom: string[] | null; logs: LoggedTrx[] }; links: Links; caution: Caution | null; noLegs: boolean;
   /** The day the workout is for, and the most leg sets recommended on it. */
   date: string; legs: { max: number; why: Text } | null;
 }) {
@@ -72,7 +72,7 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
     });
   };
 
-  const sessions = [...SESSIONS.map((s) => (caution?.legs && s.id === "upper" ? noLegs(s) : s)), customSession(custom)];
+  const sessions = [...SESSIONS.map((s) => (niggle && s.id === "upper" ? noLegs(s) : s)), customSession(custom)];
   const session = sessions.find((s) => s.id === sessionId)!;
   const usual = (s: Session) => (s.id === initial?.session ? initial.rounds : s.id === advice.session ? advice.rounds : s.rounds);
   const cap = roundsCap(date, session, usual(session), account.logs, lang);

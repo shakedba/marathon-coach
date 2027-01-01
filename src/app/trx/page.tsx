@@ -1,16 +1,18 @@
 import { TrxApp } from "@/components/trx/TrxApp";
 import { addDays, todayLocal, weekStart } from "@/lib/dates";
-import { asTrx, painSkips, PLYO_MINUTES, strengthCaution, strengthOn } from "@/lib/extras";
+import { asTrx, hasNiggle, PLYO_MINUTES, strengthCaution, strengthOn } from "@/lib/extras";
 import { pick } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import * as db from "@/lib/db";
 import { canWrite } from "@/lib/strava/client";
-import { hardSoon } from "@/lib/data";
+import { hardSoon, loadNiggles } from "@/lib/data";
 import { adviceFor, legLimit, LIMITS, sessionById, trxAlternative, type LoggedTrx, type Session } from "@/lib/trx";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** `?d=YYYY-MM-DD` opens the TRX alternative for that day's planned strength session. */
+export const maxDuration = 60; // a workout stopped for pain also updates the watch
+
 export default async function TrxPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const lang = await getLang();
   const q = await searchParams;
@@ -19,31 +21,33 @@ export default async function TrxPage({ searchParams }: { searchParams: Promise<
   const ws = weekStart(d);
   const sov = await db.strengthOverridesBetween(ws, addDays(ws, 6)).catch(() => ({}));
   const planned = strengthOn(d, sov);
+  const niggles = await loadNiggles(ws, addDays(ws, 6), today).catch(() => ({ reported: [], legless: new Set<string>() }));
   // The week's planned strength days, as the day cards show them (TRX by default).
   const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i)).flatMap((date) => {
     const x = strengthOn(date, sov);
-    return x ? [{ date, title: pick(lang, asTrx(x).title), minutes: asTrx(x).minutes }] : [];
+    if (!x) return [];
+    const trx = asTrx(x, niggles.legless.has(date));
+    return [{ date, title: pick(lang, trx.title), minutes: trx.minutes }];
   });
   const alt = planned ? trxAlternative(planned) : null;
-  const shown = planned ? asTrx(planned) : null; // what the day card shows (TRX default)
+  const shown = planned ? asTrx(planned, niggles.legless.has(d)) : null; // what the day card shows (TRX default)
   const s = typeof q.s === "string" && sessionById(q.s) ? q.s : alt?.session;
   const r = Number(q.r);
   // Account data is a bonus: the timer works even if the database is unreachable.
-  const [custom, logs, garmin, strava, stravaScope, skips, hard] = await Promise.all([
+  const [custom, logs, garmin, strava, stravaScope, hard] = await Promise.all([
     db.kvGet<string[]>("trx_custom").catch(() => null),
     db.recentTrxLogs(10).catch(() => [] as LoggedTrx[]),
     db.kvGet<string>("garmin_tokens").catch(() => null),
     db.kvGet<string>("strava_tokens").catch(() => null),
     db.kvGet<string>("strava_scope").catch(() => null),
-    db.recentSkips(addDays(d, -3), d).catch(() => []),
-    hardSoon(d).catch(() => false),
+    hardSoon(d),
   ]);
   const links = { garmin: !!garmin, strava: !strava ? "none" as const : canWrite(stravaScope) ? "write" as const : "read" as const };
-  const caution = d >= today ? strengthCaution([...skips, ...painSkips(logs)], d) : null;
+  const caution = d >= today ? strengthCaution(niggles.reported, d) : null;
+  const noLegs = d >= today && hasNiggle(niggles.reported, d); // today's own pain too: the workout may be opened again
   const rounds = Number.isInteger(r) && r >= 1 && r <= LIMITS.rounds ? r : alt?.rounds ?? 2;
-  // A niggle: upper body + core without legs, at most 2 rounds, whatever the link asked for; and no hops before it.
-  const initial = caution?.legs ? { session: "upper" as const, rounds: Math.min(2, rounds) } : s ? { session: s as Exclude<Session["id"], "custom">, rounds } : null;
-  const pre = caution?.legs ? undefined : shown?.pre;
+  // A niggle: upper body + core without legs, at most 2 rounds, whatever the link asked for.
+  const initial = noLegs ? { session: "upper" as const, rounds: Math.min(2, rounds) } : s ? { session: s as Exclude<Session["id"], "custom">, rounds } : null;
   return (
     <TrxApp
       lang={lang}
@@ -52,12 +56,13 @@ export default async function TrxPage({ searchParams }: { searchParams: Promise<
       initial={initial}
       replaces={shown ? {
         date: d, title: pick(lang, shown.title), today: d === today,
-        pre: pre ? `${pre.map((e) => `${pick(lang, e.name)} ${pick(lang, e.dose)}`).join(" · ")} (${PLYO_MINUTES} ${lang === "he" ? "דק'" : "min"})` : null,
+        pre: shown.pre && !noLegs ? `${shown.pre.map((e) => `${pick(lang, e.name)} ${pick(lang, e.dose)}`).join(" · ")} (${PLYO_MINUTES} ${lang === "he" ? "דק'" : "min"})` : null,
       } : null}
       today={today}
       account={{ custom, logs }}
       links={links}
       caution={caution}
+      noLegs={noLegs}
       date={d}
       legs={legLimit(d, hard)}
     />

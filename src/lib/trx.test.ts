@@ -368,7 +368,32 @@ describe("TRX is the default strength workout (18 Dec 2026)", () => {
     }
   });
 
-  it("a niggle caution says the legs need rest (the day card then offers the upper-body TRX)", async () => {
+  it("with a niggle: upper body + core without legs, at most 2 rounds, no hops, no dumbbell session instead", async () => {
+    const { asTrx, strengthFor } = await import("./extras");
+    const { toGarminStrength } = await import("./garmin/mappers");
+    const tue = asTrx(strengthFor("2027-01-05")!, true);
+    expect(tue.title.he).toBe("TRX · עליון + ליבה, בלי רגליים (2 סבבים)");
+    expect(tue.trx).toMatchObject({ session: "upper", rounds: 2 });
+    expect(tue.pre).toBeUndefined();
+    expect(tue.classic).toBeUndefined();
+    expect(tue.exercises.some((e) => TRX[e.id].area === "legs")).toBe(false);
+    const steps = toGarminStrength(tue).workoutSegments[0].workoutSteps;
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ type: "RepeatGroupDTO", numberOfIterations: 2 });
+    expect(steps[0].workoutSteps).toHaveLength(9);
+    expect(asTrx(strengthFor("2027-01-07")!, true).title.he).toBe("TRX · עליון + ליבה, בלי רגליים (סבב אחד)");
+  });
+
+  it("a niggle covers 3 days, also next to an illness; not the workout it came from", async () => {
+    const { hasNiggle, strengthCaution } = await import("./extras");
+    const sun = [{ date: "2027-01-03", reason: "niggle" }, { date: "2027-01-04", reason: "ill" }];
+    expect(["2027-01-02", "2027-01-03", "2027-01-05", "2027-01-06", "2027-01-07"].map((d) => hasNiggle(sun, d))).toEqual([false, true, true, true, false]);
+    expect(strengthCaution(sun, "2027-01-05")?.en).toMatch(/skip strength/);
+    expect(hasNiggle(sun, "2027-01-03", true)).toBe(false);
+    expect(hasNiggle(sun, "2027-01-05", true)).toBe(true);
+  });
+
+  it("a niggle caution says the legs need rest", async () => {
     const { strengthCaution } = await import("./extras");
     expect(strengthCaution([{ date: "2026-12-22", reason: "niggle" }], "2026-12-24")?.legs).toBe(true);
     expect(strengthCaution([{ date: "2026-12-22", reason: "ill" }], "2026-12-24")?.legs).toBeUndefined();

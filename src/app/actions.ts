@@ -1,6 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import * as db from "@/lib/db";
 import { addDays, todayLocal, weekStart } from "@/lib/dates";
 import { strengthOn, strengthSession } from "@/lib/extras";
@@ -36,6 +37,7 @@ export async function markDone(form: FormData) {
   const feel = Number.isInteger(f) && f >= 1 && f <= 10 ? f : undefined;
   const note = String(form.get("note") ?? "").slice(0, 500) || undefined;
   await db.setStatus({ date, status: "done", feel, note });
+  after(repushGarmin);
   revalidatePath("/", "layout");
 }
 
@@ -44,6 +46,7 @@ export async function clearStatus(form: FormData): Promise<{ ok: boolean; messag
   const date = dateParam(form);
   if (date > todayLocal()) return { ok: false };
   await db.clearStatus(date);
+  after(repushGarmin);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -59,6 +62,7 @@ export async function markSkipped(form: FormData): Promise<{ ok: boolean; messag
   const overrides = await db.overridesBetween(ws, addDays(ws, 6));
   const proposal = proposeRebalance(planWeek(ws, overrides), date, reason, todayLocal());
   await db.addProposal(proposal);
+  after(repushGarmin);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -104,17 +108,22 @@ export async function markExtra(form: FormData) {
   if (kind !== "strength" && kind !== "mobility") throw new Error("bad kind");
   const v = String(form.get("status"));
   await db.setExtraStatus(date, kind, v === "done" || v === "skipped" || (v === "partial" && kind === "strength") ? v : null);
+  if (kind === "strength") after(repushGarmin);
   revalidatePath("/", "layout");
 }
 
-/** Push changed days to Garmin; a failure is reported but never undoes the saved change (next sync retries). */
+/**
+ * Push changed days to Garmin; a failure is reported but never undoes the saved change (next sync retries).
+ * Runs after every answer about a day too (in `after`, so the tap isn't held up): a niggle changes the TRX of the next days.
+ */
 async function repushGarmin(): Promise<boolean> {
   const g = await garminClient().catch(() => null);
   if (!g) return true;
   try {
     await pushWorkouts(g);
     return true;
-  } catch {
+  } catch (e) {
+    console.error("garmin push failed", e);
     return false;
   } finally {
     await persistGarmin(g).catch(() => null);
@@ -265,6 +274,7 @@ export async function logTrx(input: unknown): Promise<{ ok: boolean; id?: number
   if (!v) return { ok: false };
   const id = await db.addTrxLog(v.log);
   if (v.markStrength) await db.setExtraStatus(v.log.date, "strength", v.log.stopped ? "partial" : "done");
+  if (v.log.stopped?.reason === "pain") after(repushGarmin);
   revalidatePath("/", "layout");
   return { ok: true, id };
 }

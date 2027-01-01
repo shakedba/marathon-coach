@@ -133,6 +133,34 @@ d("integration (postgres)", () => {
     expect(deleted.length).toBe(1);
   });
 
+  it("a niggle takes the legs off the watch's TRX, its undo brings them back; an answered day stays; parallel pushes leave one workout", async () => {
+    const { g, created, deleted } = fakeGarmin();
+    const names = () => created.slice(-1).map((w) => w.workoutName);
+    await db.setStatus({ date: "2026-11-04", status: "skipped", reason: "niggle" });
+    const two = await Promise.all([sync.pushWorkouts(g), sync.pushWorkouts(g)]);
+    expect(two.flat()).toEqual([{ date: "2026-11-05", action: "strength updated" }]);
+    expect(names()[0]).toContain("no legs");
+    await db.setExtraStatus("2026-11-05", "strength", "done");
+    await db.clearStatus("2026-11-04");
+    expect(await sync.pushWorkouts(g)).toEqual([]);
+    await db.setExtraStatus("2026-11-05", "strength", null);
+    expect(await sync.pushWorkouts(g)).toEqual([{ date: "2026-11-05", action: "strength updated" }]);
+    expect(names()[0]).not.toContain("no legs");
+    expect([created.length, deleted.length]).toEqual([2, 2]);
+  });
+
+  it("the niggles can't be read: the strength on the watch isn't touched", async () => {
+    const { g, created } = fakeGarmin();
+    await db.setStatus({ date: "2026-11-04", status: "skipped", reason: "niggle" });
+    const spy = vi.spyOn(db, "recentSkips").mockRejectedValue(new Error("down"));
+    await expect(sync.pushWorkouts(g)).rejects.toThrow("down");
+    expect(created).toEqual([]);
+    spy.mockRestore();
+    expect(await db.tryLock("push", 1000)).toBe(true); // released after a failure
+    await db.unlock("push");
+    await db.clearStatus("2026-11-04");
+  });
+
   it("skip -> proposal -> accept writes overrides", async () => {
     const { proposeRebalance } = await import("./rebalance");
     const { planWeek } = await import("./plan");
