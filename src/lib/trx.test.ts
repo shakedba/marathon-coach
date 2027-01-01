@@ -64,6 +64,14 @@ describe("TRX content", () => {
     }
   });
 
+  it("every preset does the handles first and goes to the foot cradles once a round", () => {
+    for (const s of SESSIONS) {
+      const hands = exOf(s).map((id) => TRX[id].rig.strapTo === "hands");
+      expect(hands, s.id).toEqual([...hands].sort((a, b) => Number(b) - Number(a)));
+      expect(new Set(exOf(s)).size, s.id).toBe(s.items.length);
+    }
+  });
+
   it("full body A and B are both full sessions of about the same length", () => {
     const a = SESSIONS.find((s) => s.id === "full")!, b = SESSIONS.find((s) => s.id === "full-b")!;
     const len = (s: typeof a) => totalSec(timeline(s, DEFAULTS));
@@ -213,10 +221,11 @@ describe("own workout and rounds", () => {
 
   it("more rest between the handles and the cradles, and a longer side change with a foot in the cradle", () => {
     const b = timeline(customSession(["row", "squat", "plank", "bulgarian", "lunge"], 1), { ...DEFAULTS, rounds: 1 });
-    expect(b.filter((x) => x.kind === "rest").map((x) => x.sec)).toEqual([20, REGRIP, 20, REGRIP]);
+    expect(b.filter((x) => x.kind === "rest").map((x) => x.sec)).toEqual([20, REGRIP, REGRIP, REGRIP]); // plank -> suspended lunge joins the cradles
     expect(b.filter((x) => x.kind === "switch").map((x) => [x.ex, x.sec])).toEqual([["bulgarian", 15], ["lunge", 8]]);
     expect(b[0].sec).toBe(PREP);
     expect(timeline(customSession(["plank"]), DEFAULTS)[0].sec).toBe(REGRIP); // starts in the cradles
+    expect(timeline(customSession(["bulgarian"]), DEFAULTS)[0].sec).toBe(REGRIP);
   });
 
   it("the dose reads right in Hebrew", () => {
@@ -285,7 +294,7 @@ describe("TRX is the default strength workout (18 Dec 2026)", () => {
     const tue = asTrx(strengthFor("2026-12-22")!);
     expect(tue.trx).toMatchObject({ session: "full", rounds: 3, work: 40, rest: 20 });
     expect(tue.title.he).toBe("TRX · כל הגוף A (3 סבבים)");
-    expect(tue.minutes).toBe(44);
+    expect(tue.minutes).toBe(41);
     expect(tue.classic?.id).toBe("B"); // the classic session stays one tap away
     const thu = asTrx(strengthFor("2026-12-24")!);
     expect(thu.trx).toMatchObject({ session: "upper", rounds: 1 });
@@ -300,7 +309,7 @@ describe("TRX is the default strength workout (18 Dec 2026)", () => {
     const x = asTrx(strengthFor("2027-01-05")!);
     expect(x.classic?.id).toBe("B+P");
     expect(x.pre).toEqual(PLYO);
-    expect(x.minutes).toBe(44 + PLYO_MINUTES);
+    expect(x.minutes).toBe(41 + PLYO_MINUTES);
     const steps = toGarminStrength(x).workoutSegments[0].workoutSteps;
     expect(steps.slice(0, PLYO.length).map((s: { type: string }) => s.type)).toEqual(PLYO.map(() => "ExecutableStepDTO"));
     expect(steps[PLYO.length].type).toBe("RepeatGroupDTO");
@@ -353,7 +362,7 @@ describe("stopping a TRX workout early", () => {
     const p = progressAt(b, rr, b[rr].sec * 1000);
     expect(p.pct).toBe(Math.round((r1 / total) * 100));
     expect(p.round).toBe(1);
-    expect(p.plannedMinutes).toBe(44);
+    expect(p.plannedMinutes).toBe(41);
     expect(p.minutes).toBe(Math.round(b.slice(0, rr).reduce((a, x) => a + x.sec, 0) / 60));
     // Halfway through the last work block: still under 100.
     const last = b.map((x) => x.kind).lastIndexOf("work");
