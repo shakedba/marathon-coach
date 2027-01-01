@@ -45,24 +45,27 @@ export async function loadWeekDraft(ws: string, today: string) {
   const before = addDays(ws, -7);
   const from = addDays(ws, -21);
   const to = addDays(ws, -1);
-  const [prevOv, curOv, saved, prevSaved, acts, statuses, sov] = await Promise.all([
-    db.overridesBetween(from, to), db.overridesBetween(ws, addDays(ws, 6)), db.planWeekChoices(ws), db.planWeekChoices(before),
+  const [prevOv, curOv, saved, acts, statuses, sov, trx] = await Promise.all([
+    db.overridesBetween(from, to), db.overridesBetween(ws, addDays(ws, 6)), db.planWeekChoices(ws),
     db.activitiesBetween(from, to), db.statusesBetween(from, to), db.strengthOverridesBetween(ws, addDays(ws, 6)),
+    db.trxLogsBetween(before, to),
   ]);
-  // A week that was never written has no plan of its own: judge it against its suggestion.
-  const unwritten = !prevSaved && weekWritable(before, before) && !!outlineFor(before);
-  const base = unwritten ? Object.fromEntries(suggestWeek(before, []).map((c, i) => [addDays(before, i), buildDay(addDays(before, i), c)])) : {};
-  const prevDays = matchWeek(planWeek(before, { ...base, ...prevOv }), acts, statuses, today);
+  // A week that was never written has no plan of its own: judge it against its suggestion (a written one has all its days in prevOv).
+  const asRun = (monday: string) => {
+    const base = weekWritable(monday, monday) && outlineFor(monday) ? Object.fromEntries(suggestWeek(monday, []).map((c, i) => [addDays(monday, i), buildDay(addDays(monday, i), c)])) : {};
+    return matchWeek(planWeek(monday, { ...base, ...prevOv }), acts, statuses, today);
+  };
+  const prevDays = asRun(before);
   const projected = projectWeek(prevDays, today);
   const earlier = [from, addDays(ws, -14)].map((monday) => {
-    const w = projectWeek(matchWeek(planWeek(monday, prevOv), acts, statuses, today), today);
+    const w = projectWeek(asRun(monday), today);
     return { monday, km: weekKm(w.week), longest: w.longest };
   });
   const current = planWeek(ws, curOv);
   // No outline (after the last race): nothing to draft from, so the form starts empty.
   const outlined = !!outlineFor(ws);
   const { choices: all, reasons, strength } = outlined
-    ? adaptWeek(ws, suggestWeek(ws, projected.week), prevDays, today, earlier, sov)
+    ? adaptWeek(ws, suggestWeek(ws, projected.week), prevDays, today, earlier, sov, trx.some((l) => l.stopped?.reason === "pain"))
     : { choices: Array.from({ length: 7 }, (): DayChoice => ({ kind: "rest", km: 0 })), reasons: [], strength: {} };
   const choices: (DayChoice | null)[] = all.map((c, i) => (addDays(ws, i) < today ? null : c));
   const peak = Math.max(weekKm(projected.week), ...earlier.map((w) => w.km));

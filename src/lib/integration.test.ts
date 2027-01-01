@@ -240,6 +240,13 @@ d("integration (postgres)", () => {
     expect(d!.check.km).toBe(86);
     await db.savePlanWeek(ws, d!.choices, d!.check.week, fri);
     expect(await loadDefaultDraft(fri)).toBeNull();
+    // Further ahead, weeks not written yet count as their outline, not as 0 km.
+    expect((await loadWeekDraft("2027-02-01", fri)).check.km).toBe(95);
+    // A hard rating after the approval is the second sign of fatigue.
+    await db.setStatus({ date: fri, status: "done", feel: 7 });
+    await db.setStatus({ date: "2027-01-16", status: "skipped", reason: "tired" });
+    expect(await loadDefaultDraft("2027-01-17")).toMatchObject({ ws, lower: true });
+    await db.clearStatus("2027-01-16");
     // The long run was cut short after the approval: 19 of 22 km.
     await run("2027-01-16", 19);
     expect(await loadDefaultDraft("2027-01-17")).toMatchObject({ ws, lower: true });

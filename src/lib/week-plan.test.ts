@@ -135,7 +135,7 @@ describe("the draft fits the week before it", () => {
   it("is judged against the outline, so a week already cut doesn't bounce back", () => {
     const cut = plan.map((w) => ({ ...w, km: w.km / 2 }));
     const days = matchWeek(cut, full.map((km, i) => run(i, km / 2)), {}, W4);
-    expect(total(adaptWeek(W4, suggestWeek(W4, cut), days, W4).choices)).toBeLessThan(45);
+    expect(total(adaptWeek(W4, suggestWeek(W4, cut), days, W4).choices)).toBeLessThanOrEqual(46);
   });
   it("after a short cutback week the next one keeps the same share", () => {
     const cutback = Array.from({ length: 7 }, (_, i) => buildDay(addDays("2027-01-11", i), i === 5 ? { kind: "long", km: 22 } : i === 6 ? { kind: "rest", km: 0 } : { kind: "easy", km: 8 }));
@@ -230,6 +230,29 @@ describe("the draft fits the week before it", () => {
     expect(low.choices[5].km).toBeLessThanOrEqual(29); // 3 km over 26
     expect(low.reasons.map((r) => r.en).join(" ")).toMatch(/last 3 weeks was 70 km/);
   });
+  it("one bad week doesn't cost the build: run as drafted, the weeks climb back", () => {
+    const chain = (kms: number[], st: Record<string, DayStatus> = {}) => {
+      const past = [{ monday: "2026-12-14", km: 56, longest: 20 }, { monday: "2026-12-21", km: 63, longest: 23 }];
+      let days = matchWeek(plan, kms.flatMap((km, i) => (km ? [run(i, km)] : [])), st, W4);
+      return TLV_OUTLINE.filter((o) => o.weekStart >= W4 && o.weekStart < "2027-02-22").map(({ weekStart: m }) => {
+        const d = adaptWeek(m, suggestWeek(m, []), days, m, past.slice(-2));
+        const p = projectWeek(days, m);
+        past.push({ monday: days[0].date, km: p.week.reduce((a, w) => a + w.km, 0), longest: p.longest });
+        days = matchWeek(d.choices.map((c, i) => buildDay(addDays(m, i), c)), [], {}, m).map((x) => ({ ...x, actualKm: x.plan.km, state: "done" as const }));
+        return { km: total(d.choices), long: d.choices[5].km, quality: d.choices.some((c) => ["mp", "cruise", "intervals", "tempo"].includes(c.kind)) };
+      });
+    };
+    const ok = chain(full);
+    expect(ok.map((w) => w.km)).toEqual([78, 65, 86, 80, 95, 72, 52]);
+    const missed = chain([6, 12, 6, 14, 6, 0]);
+    const fever = chain(full, status(6, { status: "skipped", reason: "fever" }));
+    const none = chain([0, 0, 0, 0, 0, 0]);
+    if (process.env.SHOW) for (const [n, c] of Object.entries({ ok, missed, fever, none })) console.log(n, c.map((w) => `${w.km}/${w.long}${w.quality ? "q" : ""}`).join(" "));
+    expect(Math.max(...missed.map((w) => w.km))).toBeGreaterThanOrEqual(80);
+    expect(fever[2].quality).toBe(true);
+    expect(none[4].km).toBeGreaterThanOrEqual(40);
+    for (const c of [missed, fever, none]) c.slice(1, 5).forEach((w, i) => expect(w.km, `week ${i + 1}`).toBeGreaterThanOrEqual(Math.min(c[i].km, ok[i + 1].km)));
+  });
   it("says why only when something is lower than the outline", () => {
     const cut = suggestWeek(W4, plan).map((c, i) => buildDay(addDays(W4, i), c));
     const days = matchWeek(cut, [], {}, "2027-01-11").map((d, i) => ({ ...d, actualKm: [5, 18, 5, 16, 4, 27][i] ?? 0 })); // 75 of 78
@@ -251,6 +274,8 @@ describe("the draft fits the week before it", () => {
     expect(draft(full, status(3, { status: "skipped", reason: "ill" })).strength).toEqual({ [tue]: "A1" });
     expect(draft(full, status(6, { status: "skipped", reason: "fever" })).strength).toEqual({ [tue]: null });
     expect(draft(full, status(6, { status: "skipped", reason: "niggle" })).strength).toEqual({ [tue]: null, [thu]: null });
+    const fine = matchWeek(plan, full.map((km, i) => run(i, km)), {}, W4);
+    expect(adaptWeek(W4, suggestWeek(W4, plan), fine, W4, [], {}, true).strength).toEqual({ [tue]: null, [thu]: null }); // TRX stopped for pain
     const days = matchWeek(plan, full.map((km, i) => run(i, km)), status(6, { status: "skipped", reason: "ill" }), W4);
     expect(adaptWeek(W4, suggestWeek(W4, plan), days, W4, [], { [tue]: null }).strength).toEqual({});
   });

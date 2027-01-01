@@ -138,20 +138,21 @@ export interface PastWeek { monday: string; km: number; longest: number }
 /**
  * Fit the outline's week to how the weeks before it went (1 Jan 2027, athlete: next week ready from Friday, by this
  * week's running). Only ever lowers the outline; the lowest limit wins. Judged on km, effort ratings and skip reasons
- * (not pace). `earlier`: the two weeks before the last one.
+ * (not pace). `earlier`: the two weeks before the last one. `trxPain`: a TRX workout was stopped for pain (a niggle).
  * 1. Short of the outline's km: the same share of next week's outline, or 10% over what was run if that is more
  *    (within 21 days of a race: what was run, no rise). Under 60%: easy running only. Never under 30% of the outline.
+ *    A week that was already cut and run as written isn't held against the athlete: up to 30% over it, quality allowed.
  * 2. Ill: at most 75%. Fever: at most 70%, rest for 2 days after it, long run up to 16. Niggle: at most 85%. All three:
  *    easy only, other days up to 10 km (8 after a fever).
  * 3. Two or more signs of fatigue (easy run rated 6+, hard run rated 9+, skipped as tired): at most 90%.
  * 4. No long run near the outline's (under 90%): the next one is at most 3 km over the longest run. Checked on the last
  *    week and on the last three together.
- * 5. At most 12% over the highest of the last three weeks.
+ * 5. At most 12% (or 6 km, if more: a small week must be able to grow) over the highest of the last three weeks.
  * A lowered week also keeps its long run to the outline's own share of the week (35% at least).
  * TRX follows: none on the days after a fever or with a niggle; light, 1 round, when ill; light, 2 rounds, when tired,
  * easy only or under 85%. `strength`: only the days that change.
  */
-export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatch[], today: string, earlier: PastWeek[] = [], sov: StrengthOverrides = {}): { choices: DayChoice[]; reasons: Text[]; strength: StrengthOverrides } {
+export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatch[], today: string, earlier: PastWeek[] = [], sov: StrengthOverrides = {}, trxPain = false): { choices: DayChoice[]; reasons: Text[]; strength: StrengthOverrides } {
   const p = projectWeek(prev, today);
   const km = Math.round(weekKm(p.week));
   const before = outlineFor(prev[0].date);
@@ -159,18 +160,21 @@ export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatc
   const total = totalKm(suggestion);
   const long = suggestion.find(isLong)!.km;
   const ratio = planned > 0 ? km / planned : 1;
+  const own = weekKm(prev.map((d) => d.plan));
+  const ranCutWeek = own > 0 && own < planned * 0.97 && km >= own * 0.9;
+  const farBelow = ratio < 0.6 && !ranCutWeek;
   const skipped = (r: string) => prev.filter((d) => d.status?.status === "skipped" && d.status.reason === r);
   const fever = skipped("fever");
   const ill = skipped("ill").length > 0;
-  const niggle = skipped("niggle").length > 0;
+  const niggle = trxPain || skipped("niggle").length > 0;
   const tired = prev.filter(fatigued).length;
 
   const peakKm = Math.round(Math.max(km, ...earlier.map((w) => w.km)));
-  const peakShare = earlier.length ? (peakKm * 1.12) / total : 1;
-  const runShare = ratio < 0.97 ? (isTaper(monday) ? Math.min(1, km / total) : Math.max(ratio, (km * 1.1) / total)) : 1;
+  const peakShare = earlier.length ? Math.max(peakKm * 1.12, peakKm + 6) / total : 1;
+  const runShare = ratio < 0.97 ? (isTaper(monday) ? Math.min(1, km / total) : Math.max(ratio, (km * (ranCutWeek ? 1.3 : 1.1)) / total)) : 1;
   const share = Math.max(0.3, Math.min(1, runShare, peakShare, fever.length ? 0.7 : ill ? 0.75 : 1, niggle ? 0.85 : 1, tired >= 2 ? 0.9 : 1));
   const unwell = fever.length > 0 || ill || niggle;
-  const easyOnly = unwell || ratio < 0.6;
+  const easyOnly = unwell || farBelow;
 
   // [longest run, the outline's long run] of the last week, and of the last three.
   const due = before ? outlineLong(before.weekStart) : prev.find((d) => d.plan.type === "long")?.plan.km ?? 0;
@@ -191,12 +195,12 @@ export function adaptWeek(monday: string, suggestion: DayChoice[], prev: DayMatc
   const reasons: Text[] = [];
   if (km === 0) reasons.push(t("No run is recorded in the week before. If you did run, sync first. If not, this is an easy way back.", "לא נרשמה אף ריצה בשבוע שלפניו. אם רצת, קודם לסנכרן. אם לא, זו חזרה קלה."));
   else if (runShare < 1) reasons.push(t(`The week before comes to ${km} of ${planned} km, so the draft is ${now} km instead of ${total} in the outline.`, `בשבוע שלפניו יוצאים ${km} מתוך ${planned} ק"מ, אז ההצעה היא ${now} ק"מ במקום ${total} בתוכנית הכללית.`));
-  if (ratio < 0.6) reasons.push(t("Much less running than planned: easy only.", "הרבה פחות ריצה מהמתוכנן: רק קל."));
+  if (farBelow) reasons.push(t("Much less running than planned: easy only.", "הרבה פחות ריצה מהמתוכנן: רק קל."));
   if (fever.length || ill) reasons.push(t("You were ill, so the draft is shorter and easy only. Start only after 24 hours without symptoms.", "היית חולה, אז ההצעה קצרה יותר ורק קלה. להתחיל רק אחרי 24 שעות בלי תסמינים."));
   if (niggle) reasons.push(t("You had pain, so it's easy only. If it's still there, don't run.", "היה לך כאב, אז רק קל. אם הוא עדיין שם, לא לרוץ."));
   if (tired >= 2) reasons.push(t(`${tired} signs of fatigue in the week before (effort or skips), so fewer km.`, `${tired} סימני עייפות בשבוע שלפניו (מאמץ או דילוגים), אז פחות ק"מ.`));
   if (held && held.max < long) reasons.push(t(`The longest run was ${Math.round(held.ran)} km of ${held.of}, so the next long run is ${held.max} km at most.`, `הריצה הארוכה ביותר הייתה ${Math.round(held.ran)} ק"מ מתוך ${held.of}, אז הארוכה הבאה עד ${held.max} ק"מ.`));
-  if (peakShare < Math.min(1, runShare)) reasons.push(t(`The highest of the last 3 weeks was ${peakKm} km, so this one is at most 12% over it.`, `השבוע הגבוה מבין 3 האחרונים היה ${peakKm} ק"מ, אז העלייה היא עד 12% ממנו.`));
+  if (peakShare < Math.min(1, runShare)) reasons.push(t(`The highest of the last 3 weeks was ${peakKm} km, so this one rises only a little.`, `השבוע הגבוה מבין 3 האחרונים היה ${peakKm} ק"מ, אז העלייה קטנה.`));
 
   const level = niggle ? null : fever.length || ill ? "A1" : easyOnly || tired >= 2 || now < total * 0.85 ? "A" : undefined;
   const load = (id: string) => (id.startsWith("B") ? 3 : id === "A" ? 2 : 1);
