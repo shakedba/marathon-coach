@@ -230,6 +230,14 @@ d("integration (postgres)", () => {
     expect(await db.planWeekChoices("2027-01-11")).toBeNull();
   });
 
+  it("a hard run in the next two days: from the outline until the week is written, then from the week itself", async () => {
+    const { hardSoon } = await import("./data");
+    const week = ["2027-01-18", "2027-01-19", "2027-01-20", "2027-01-21", "2027-01-22", "2027-01-23", "2027-01-24"];
+    expect(await Promise.all(week.map(hardSoon))).toEqual([true, false, false, true, true, false, true]);
+    await db.setOverride({ date: "2027-01-23", type: "rest", km: 0, title: { en: "Rest", he: "מנוחה" }, key: false }, "test");
+    expect(await hardSoon("2027-01-21")).toBe(false);
+  });
+
   it("next week's draft: offered from Friday until approved, again when a run is missed after that, never after the last race", async () => {
     const { loadDefaultDraft, loadWeekDraft } = await import("./data");
     const { addDays } = await import("./dates");

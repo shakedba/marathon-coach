@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pick } from "@/lib/i18n";
 import { saveTrxCustom } from "@/app/actions";
-import { DEFAULTS, hasOwnDose, LIMITS, logName, parseItems, SESSIONS, TRX, WORK_STEPS, customSession, progressAt, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
+import { DEFAULTS, hasOwnDose, legSets, LIMITS, logName, noLegs, parseItems, roundsCap, SESSIONS, TRX, WORK_STEPS, customSession, progressAt, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
 import { weekday } from "@/lib/dates";
 import { DOW } from "@/lib/i18n";
 import type { Caution } from "@/lib/extras";
@@ -30,9 +30,11 @@ type View =
 /** The planned strength session this workout is for (TRX is the default from 18 Dec 2026); `pre`: done before it. */
 export interface Replaces { date: string; title: string; today: boolean; pre?: string | null }
 
-export function TrxApp({ lang, advice, week, initial, replaces, today, account, links, caution }: {
+export function TrxApp({ lang, advice, week, initial, replaces, today, account, links, caution, date, legs }: {
   lang: Lang; advice: Advice; week: { date: string; title: string; minutes: number }[]; initial: { session: Session["id"]; rounds: number } | null; replaces: Replaces | null;
   today: string; account: { custom: string[] | null; logs: LoggedTrx[] }; links: Links; caution: Caution | null;
+  /** The day the workout is for, and the most leg sets recommended on it. */
+  date: string; legs: { max: number; why: Text } | null;
 }) {
   const [openPush, setOpenPush] = useState<number | null>(null);
   const he = lang === "he";
@@ -70,7 +72,14 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
     });
   };
 
-  const session = sessionId === "custom" ? customSession(custom, set.rounds) : SESSIONS.find((s) => s.id === sessionId)!;
+  const sessions = [...SESSIONS.map((s) => (caution?.legs && s.id === "upper" ? noLegs(s) : s)), customSession(custom)];
+  const session = sessions.find((s) => s.id === sessionId)!;
+  const usual = (s: Session) => (s.id === initial?.session ? initial.rounds : s.id === advice.session ? advice.rounds : s.rounds);
+  const cap = roundsCap(date, session, usual(session), account.logs, lang);
+  const roundsHint = !advice.session ? null
+    : cap !== null ? (set.rounds > cap ? { en: "From 1 February no rounds are added, until after the marathon.", he: "מ-1 בפברואר לא מוסיפים סבבים, עד אחרי המרתון." } : null)
+    : set.rounds > 3 ? { en: "Over 3 rounds: add one a week, not all at once.", he: "מעל 3 סבבים: להוסיף סבב אחד בשבוע, לא בבת אחת." } : null;
+  const legLoad = session.id === "custom" ? legSets(session.items, set.rounds) : 0;
   const minutes = useMemo(() => Math.round(totalSec(timeline(session, set)) / 60), [session, set]);
   // How far an unfinished workout got (it can be saved as partly done instead of resumed).
   const pausedAt = useMemo(() => (paused ? progressAt(timeline(paused.session, paused.settings), paused.i, paused.leftMs, paused.activeMs) : null), [paused]);
@@ -167,8 +176,8 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
 
       <h2>{he ? "אימון" : "Workout"}</h2>
       <div className="trx-seg" role="radiogroup" aria-label={he ? "סוג אימון" : "Session"}>
-        {[...SESSIONS, customSession(custom)].map((s) => (
-          <button key={s.id} role="radio" aria-checked={s.id === sessionId} className={s.id === sessionId ? "on" : ""} onClick={() => { setSessionId(s.id); update({ rounds: s.id === advice.session ? advice.rounds : s.rounds }); }}>
+        {sessions.map((s) => (
+          <button key={s.id} role="radio" aria-checked={s.id === sessionId} className={s.id === sessionId ? "on" : ""} onClick={() => { setSessionId(s.id); update({ rounds: usual(s) }); }}>
             {L(s.short)}
           </button>
         ))}
@@ -177,7 +186,10 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
       {sessionId === "custom" && <CustomEditor lang={lang} ids={custom} onChange={saveCustom} onOpen={(id) => setView({ v: "ex", id })} />}
 
       <div className="card">
-        <Rounds he={he} value={set.rounds} onChange={(rounds) => update({ rounds })} />
+        <Rounds he={he} value={set.rounds} hint={roundsHint && L(roundsHint)} onChange={(rounds) => update({ rounds })} />
+        <p role="status" style={{ margin: 0 }}>
+          {legs && legLoad > legs.max && <>⚠️ {he ? `עומס רגליים ${legLoad} (תרגילי רגליים × סבבים).` : `Leg load ${legLoad} (leg exercises × rounds).`} {L(legs.why)}</>}
+        </p>
         <Stepper label={he ? "עבודה (שנ')" : "Work (s)"} value={set.work} options={[...WORK_STEPS]} onChange={(work) => update({ work })} />
         {suggestion && (
           <div className={`trx-suggest ${suggestion.dir}`}>
@@ -320,7 +332,7 @@ function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string
 }
 
 /** Any whole number of rounds: − / + or typed. A wrong number is explained on leaving the field, and the last good one stays. */
-function Rounds({ he, value, onChange }: { he: boolean; value: number; onChange: (v: number) => void }) {
+function Rounds({ he, value, hint, onChange }: { he: boolean; value: number; hint: string | null; onChange: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null); // while typing
   const [bad, setBad] = useState(false);
   const before = useRef(value); // "25" passes through a valid "2": a wrong number goes back to this one
@@ -342,7 +354,7 @@ function Rounds({ he, value, onChange }: { he: boolean; value: number; onChange:
       </div>
       <p id="trx-rounds-msg" role="status" className="muted" style={{ margin: 0, color: bad ? "var(--bad)" : undefined }}>
         {bad ? (he ? `מספר שלם בין 1 ל-${LIMITS.rounds}. נשאר ${value}.` : `A whole number from 1 to ${LIMITS.rounds}. Kept ${value}.`)
-          : value > 3 ? (he ? "מעל 3 סבבים: להוסיף סבב אחד בשבוע, לא בבת אחת." : "Over 3 rounds: add one a week, not all at once.") : ""}
+          : hint}
       </p>
     </>
   );

@@ -1,11 +1,11 @@
 import { painSkips } from "./extras";
 import * as db from "./db";
 import { addDays, todayLocal, weekStart } from "./dates";
-import { buildDay, outlineFor, planWeek, type DayChoice } from "./plan";
-import { matchWeek, weekKm, type DayMatch } from "./rebalance";
+import { buildDay, outlineFor, planFor, planWeek, type DayChoice } from "./plan";
+import { isHard, matchWeek, weekKm, type DayMatch } from "./rebalance";
 import { adaptWeek, checkWeek, draftMonday, fatigued, projectWeek, suggestWeek, weekWritable } from "./week-plan";
 import { postponeTargets } from "./edit";
-import type { Proposal } from "./types";
+import type { Proposal, Workout } from "./types";
 
 export async function loadWeek(anyDate: string, today: string) {
   const ws = weekStart(anyDate);
@@ -36,9 +36,22 @@ export async function proposalMoves(items: { id: number; proposal: Proposal }[],
 export const dbConfigured = () => !!(process.env.DATABASE_URL || process.env.POSTGRES_URL);
 
 /** Planned weeks (overrides applied) by Monday: what a chat proposal is checked against. */
-export async function loadPlanWeeks(mondays: string[]): Promise<Record<string, import("./types").Workout[]>> {
+export async function loadPlanWeeks(mondays: string[]): Promise<Record<string, Workout[]>> {
   const entries = await Promise.all(mondays.map(async (m) => [m, planWeek(m, await db.overridesBetween(m, addDays(m, 6)))] as const));
   return Object.fromEntries(entries);
+}
+
+/** A week that was never written has no plan of its own: its days as the outline suggests them (a written one has all its days as overrides). */
+function suggested(monday: string): Record<string, Workout> {
+  if (!weekWritable(monday, monday) || !outlineFor(monday)) return {};
+  return Object.fromEntries(suggestWeek(monday, []).map((c, i) => [addDays(monday, i), buildDay(addDays(monday, i), c)]));
+}
+
+/** A hard run on one of the two days after `date`. */
+export async function hardSoon(date: string): Promise<boolean> {
+  const days = [addDays(date, 1), addDays(date, 2)];
+  const ov = await db.overridesBetween(days[0], days[1]);
+  return days.some((d) => isHard(planFor(d, { ...suggested(weekStart(d)), ...ov })));
 }
 
 /** A week to write: the draft fitted to how the weeks before it went, its checks, and what is stored now. */
@@ -51,11 +64,7 @@ export async function loadWeekDraft(ws: string, today: string) {
     db.activitiesBetween(from, to), db.statusesBetween(from, to), db.strengthOverridesBetween(ws, addDays(ws, 6)),
     db.trxLogsBetween(before, to),
   ]);
-  // A week that was never written has no plan of its own: judge it against its suggestion (a written one has all its days in prevOv).
-  const asRun = (monday: string) => {
-    const base = weekWritable(monday, monday) && outlineFor(monday) ? Object.fromEntries(suggestWeek(monday, []).map((c, i) => [addDays(monday, i), buildDay(addDays(monday, i), c)])) : {};
-    return matchWeek(planWeek(monday, { ...base, ...prevOv }), acts, statuses, today);
-  };
+  const asRun = (monday: string) => matchWeek(planWeek(monday, { ...suggested(monday), ...prevOv }), acts, statuses, today);
   const prevDays = asRun(before);
   const projected = projectWeek(prevDays, today);
   const earlier = [from, addDays(ws, -14)].map((monday) => {

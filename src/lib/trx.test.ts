@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "./dates";
-import { DEFAULTS, LIMITS, PREP, REGRIP, REPS_MAX_SEC, SESSIONS, TRX, adviceFor, clockSec, customSession, itemDose, parseItems, parseTrxLog, progressAt, sideWork, suggestWork, timeline, totalSec, trxActivity, trxLogSummary, type Session } from "./trx";
+import { DEFAULTS, LIMITS, PREP, REGRIP, REPS_MAX_SEC, SESSIONS, TRX, adviceFor, clockSec, customSession, itemDose, legLimit, legSets, noLegs, parseItems, parseTrxLog, progressAt, roundsCap, sideWork, suggestWork, timeline, totalSec, trxActivity, trxLogSummary, type LoggedTrx, type Session } from "./trx";
 import { FLOOR, LEN, lerpPose, repPhase, skeleton, solve, type Pt } from "./trx-figure";
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -184,6 +184,40 @@ describe("TRX as an alternative to planned strength", () => {
         expect(e.name.en.replace("(no band)", ""), e.id).not.toMatch(/\bband\b/i);
       }
     }
+  });
+});
+
+describe("coaches' rules (1 Jan 2027)", () => {
+  it("leg limit: a hard run soon, then cutback and taper weeks, then the usual; none when there's no strength", () => {
+    expect(legLimit("2027-01-07", true)?.max).toBe(4);
+    expect(legLimit("2027-01-12", true)?.max).toBe(4); // the strictest wins
+    expect(legLimit("2027-01-12", false)?.max).toBe(6);
+    expect(legLimit("2027-02-10", false)?.max).toBe(6);
+    expect(legLimit("2027-01-05", false)?.max).toBe(12);
+    expect(legLimit("2027-02-18", true)).toBeNull();
+  });
+
+  it("leg load: both sides count once, repeats each time; the planned full body is within it", () => {
+    expect(legSets(parseItems(["squat", "squat", "lunge", "row", "plank"]), 7)).toBe(21);
+    for (const s of SESSIONS) expect(legSets(s.items, s.rounds), s.id).toBeLessThanOrEqual(12);
+  });
+
+  it("with a niggle, upper body + core has no leg exercise left", () => {
+    const upper = SESSIONS.find((s) => s.id === "upper")!, s = noLegs(upper);
+    expect(s.id).toBe("upper");
+    expect(upper.items.length - s.items.length).toBe(2);
+    expect(exOf(s).some((id) => TRX[id].area === "legs")).toBe(false);
+  });
+
+  it("no added rounds from 1 February until the marathon; an own workout keeps what was finished lately", () => {
+    const full = SESSIONS.find((s) => s.id === "full")!, own = customSession(["squat"]);
+    const log = (date: string, rounds: number, stopped = false): LoggedTrx => ({ date, session: "custom", exercises: 1, rounds, work: 40, rest: 20, minutes: 20, rpe: null, ...(stopped && { stopped: { pct: 50, round: 2, plannedMinutes: 30, reason: null } }) });
+    expect(roundsCap("2027-01-31", full, 3, [], "he")).toBeNull();
+    expect(roundsCap("2027-02-27", full, 3, [], "he")).toBeNull();
+    expect(roundsCap("2027-02-09", full, 2, [], "he")).toBe(2);
+    expect(roundsCap("2027-02-02", own, 2, [], "he")).toBe(3);
+    expect(roundsCap("2027-02-02", own, 2, [log("2027-01-26", 7), log("2027-01-28", 9, true), log("2027-01-05", 10)], "he")).toBe(7);
+    expect(roundsCap("2027-02-02", own, 2, [{ ...log("2027-01-26", 7), workout: { name: "אחר", items: [] } }], "he")).toBe(3);
   });
 });
 
