@@ -12,7 +12,7 @@
  */
 import { addDays, diffDays, weekStart, weekday } from "./dates";
 import { planFor, RACES } from "./plan";
-import { DEFAULTS, sessionById, sideWork, timeline, totalSec, TRX, trxAlternative, trxHref, type LoggedTrx, type TrxAlt } from "./trx";
+import { DEFAULTS, noLegs, sessionById, sideWork, timeline, totalSec, TRX, trxAlternative, trxHref, type LoggedTrx, type TrxAlt } from "./trx";
 import type { Text, Workout } from "./types";
 
 export type ExtraKind = "strength" | "mobility";
@@ -32,6 +32,8 @@ export interface Extra {
   minutes: number;
   rounds: number;
   exercises: Exercise[];
+  /** The TRX without leg exercises, because of a niggle. */
+  legless?: boolean;
   note?: Text;
   /** Done once before the main part (plyometrics before a TRX workout). */
   pre?: Exercise[];
@@ -160,21 +162,27 @@ export function strengthSession(date: string, id: string): Extra | null {
 export const PLYO_MINUTES = 5;
 const TRX_NOTE = t("After the run, not before. Finish feeling you could do more.", "אחרי הריצה, לא לפני. לסיים בתחושה שיכולת עוד.");
 
+const LEGLESS_NOTE = t("If the pain is in the upper body or back, skip it. After the run, not before.", "אם הכאב בפלג הגוף העליון או בגב, לדלג על האימון. אחרי הריצה, לא לפני.");
+
 /**
  * The TRX workout shown for a planned strength session (the default from 18 Dec 2026, athlete).
  * Same day and dose class as the planned session, which stays reachable as `classic`. Doses use the timer defaults.
  * Plyometrics (B+P days) are kept as a short part before the TRX.
+ * `legless` (a niggle, 1 Jan 2027): upper body + core without its leg exercises, at most 2 rounds, no plyometrics,
+ * and no `classic` (those have leg exercises).
  */
-export function asTrx(x: Extra): Extra {
-  const alt = x.kind === "strength" ? trxAlternative(x) : null;
-  const s = alt ? sessionById(alt.session) : undefined;
-  if (!alt || !s) return x;
+export function asTrx(x: Extra, legless = false): Extra {
+  const planned = x.kind === "strength" ? trxAlternative(x) : null;
+  const alt: TrxAlt | null = planned && legless ? { session: "upper", rounds: Math.min(2, planned.rounds) } : planned;
+  const found = alt ? sessionById(alt.session) : undefined;
+  if (!alt || !found) return x;
+  const s = legless ? noLegs(found) : found;
   const set = { ...DEFAULTS, rounds: alt.rounds };
-  const pre = x.id === "B+P" ? PLYO : undefined;
+  const pre = x.id === "B+P" && !legless ? PLYO : undefined;
   const rounds = alt.rounds === 1 ? t("1 round", "סבב אחד") : t(`${alt.rounds} rounds`, `${alt.rounds} סבבים`);
   return {
     date: x.date, kind: "strength", id: x.id,
-    title: t(`TRX · ${s.short.en} (${rounds.en})`, `TRX · ${s.short.he} (${rounds.he})`),
+    title: t(`TRX · ${s.short.en}${legless ? ", no legs" : ""} (${rounds.en})`, `TRX · ${s.short.he}${legless ? ", בלי רגליים" : ""} (${rounds.he})`),
     minutes: Math.round(totalSec(timeline({ ...s, rounds: alt.rounds }, set)) / 60) + (pre ? PLYO_MINUTES : 0),
     rounds: alt.rounds,
     exercises: s.items.map(({ ex: id }) => {
@@ -185,10 +193,10 @@ export function asTrx(x: Extra): Extra {
         dose: e.perSide ? t(`${sec} s each side`, `${sec} שנ' לכל צד`) : e.hold ? t(`${sec} s hold`, `${sec} שנ' החזקה`) : t(`${sec} s`, `${sec} שנ'`),
       };
     }),
-    note: TRX_NOTE,
+    note: legless ? LEGLESS_NOTE : TRX_NOTE,
     pre,
     trx: { ...alt, href: trxHref(x.date, alt), work: set.work, rest: set.rest },
-    classic: x,
+    ...(legless ? { legless } : { classic: x }),
   };
 }
 
@@ -254,26 +262,33 @@ export function mobilityOn(date: string, run: Workout, mov: MobilityOverrides): 
 }
 
 /** What a day shows: the strength session as TRX (the planned one inside as `classic`) and mobility. */
-export function extrasFor(date: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}): Extra[] {
+export function extrasFor(date: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}, legless?: Set<string>): Extra[] {
   const run = planFor(date, overrides);
   const strength = strengthOn(date, sov);
-  return [strength && asTrx(strength), mobilityOn(date, run, mov)].filter((x): x is Extra => !!x);
+  return [strength && asTrx(strength, legless?.has(date)), mobilityOn(date, run, mov)].filter((x): x is Extra => !!x);
 }
 
-export function extrasWeek(monday: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}): Record<string, Extra[]> {
+export function extrasWeek(monday: string, overrides: Record<string, Workout>, sov: StrengthOverrides = {}, mov: MobilityOverrides = {}, legless?: Set<string>): Record<string, Extra[]> {
   const out: Record<string, Extra[]> = {};
   for (let i = 0; i < 7; i++) {
     const d = addDays(monday, i);
-    out[d] = extrasFor(d, overrides, sov, mov);
+    out[d] = extrasFor(d, overrides, sov, mov, legless);
   }
   return out;
 }
 
-/** A caution on strength; `legs` = keep the legs out (offer the upper body + core TRX). */
+/** A caution on strength; `legs`: the one for a niggle (`hasNiggle` decides what the workout is). */
 export type Caution = Text & { legs?: boolean };
 
 /** TRX workouts stopped for pain, as skips with a niggle. */
 export const painSkips = (logs: LoggedTrx[]) => logs.filter((l) => l.stopped?.reason === "pain").map((l) => ({ date: l.date, reason: "niggle" }));
+
+/**
+ * A niggle in the 3 days up to `date`: no legs and no hops that day, whatever else was reported.
+ * `answered` (the day's strength is already marked): a niggle from that same day doesn't count, it may come from that workout.
+ */
+export const hasNiggle = (skips: { date: string; reason?: string | null }[], date: string, answered = false) =>
+  skips.some((s) => s.reason === "niggle" && diffDays(date, s.date) <= 3 && diffDays(date, s.date) >= (answered ? 1 : 0));
 
 /**
  * Show a caution on strength when the athlete reported illness/fever/niggle in the last 3 days

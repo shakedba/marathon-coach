@@ -1,4 +1,4 @@
-import { painSkips } from "./extras";
+import { hasNiggle, painSkips } from "./extras";
 import * as db from "./db";
 import { addDays, todayLocal, weekStart } from "./dates";
 import { buildDay, outlineFor, planFor, planWeek, type DayChoice } from "./plan";
@@ -47,10 +47,23 @@ function suggested(monday: string): Record<string, Workout> {
   return Object.fromEntries(suggestWeek(monday, []).map((c, i) => [addDays(monday, i), buildDay(addDays(monday, i), c)]));
 }
 
+/**
+ * What was reported in the 3 days before `from` and up to `to` (skips, and TRX stopped for pain as a niggle), and the
+ * days from today on whose TRX loses its legs for it. Throws on a database error: the watch must not get the full workout then.
+ */
+export async function loadNiggles(from: string, to: string, today: string) {
+  const since = addDays(from, -3);
+  const [skips, logs, status] = await Promise.all([db.recentSkips(since, to), db.trxLogsBetween(since, to), db.extraStatusesBetween(from, to)]);
+  const reported = [...skips, ...painSkips(logs)];
+  const legless = new Set<string>();
+  for (let d = from < today ? today : from; d <= to; d = addDays(d, 1)) if (hasNiggle(reported, d, !!status[`${d}:strength`])) legless.add(d);
+  return { reported, status, legless };
+}
+
 /** A hard run on one of the two days after `date`. */
 export async function hardSoon(date: string): Promise<boolean> {
   const days = [addDays(date, 1), addDays(date, 2)];
-  const ov = await db.overridesBetween(days[0], days[1]);
+  const ov = await db.overridesBetween(days[0], days[1]).catch(() => ({}) as Record<string, Workout>);
   return days.some((d) => isHard(planFor(d, { ...suggested(weekStart(d)), ...ov })));
 }
 

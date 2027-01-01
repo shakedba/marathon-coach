@@ -4,6 +4,7 @@ import * as db from "./db";
 import { addDays, todayLocal } from "./dates";
 import { Garmin, type GarminTokens } from "./garmin/client";
 import { mapActivity, mapLaps, mapWellness, toGarminStrength, toGarminWorkout } from "./garmin/mappers";
+import { loadNiggles } from "./data";
 import { asTrx, strengthOn } from "./extras";
 import { isRaceDay, planFor } from "./plan";
 import { mapStrava, Strava, type StravaActivity, type StravaTokens } from "./strava/client";
@@ -105,6 +106,20 @@ const hash = (v: unknown) => crypto.createHash("sha256").update(JSON.stringify(v
 
 /** Push the next 7 days of planned workouts to the Garmin calendar. Create-then-delete so a failure never leaves a day empty. */
 export async function pushWorkouts(g: Garmin, days = 7) {
+  // One push at a time: two at once would each create a workout, and one (maybe the outdated one) would stay on the watch.
+  // Waits rather than skips: the running push may have read the plan before this change.
+  for (let i = 0; !(await db.tryLock("push", 60_000)); i++) {
+    if (i >= 20) throw new Error("another push is running");
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  try {
+    return await pushLocked(g, days);
+  } finally {
+    await db.unlock("push");
+  }
+}
+
+async function pushLocked(g: Garmin, days: number) {
   const today = todayLocal();
   const end = addDays(today, days - 1);
   const [overrides, pushed] = await Promise.all([db.overridesBetween(today, end), db.pushesBetween(today, end)]);
@@ -137,7 +152,7 @@ export async function pushWorkouts(g: Garmin, days = 7) {
     out.push({ date, action: prev ? "updated" : "created" });
   }
   // Strength sessions go to the calendar too, as the TRX default (18 Dec 2026); mobility stays in the app.
-  const [extraPushed, sov] = await Promise.all([db.extraPushesBetween(today, end), db.strengthOverridesBetween(today, end)]);
+  const [extraPushed, sov, { status, legless }] = await Promise.all([db.extraPushesBetween(today, end), db.strengthOverridesBetween(today, end), loadNiggles(today, end, today)]);
   for (let i = 0; i < days; i++) {
     const date = addDays(today, i);
     const x = strengthOn(date, sov);
@@ -150,7 +165,8 @@ export async function pushWorkouts(g: Garmin, days = 7) {
       }
       continue;
     }
-    const gw = toGarminStrength(asTrx(x));
+    if (status[`${date}:strength`]) continue; // already answered: what was done stays as it was
+    const gw = toGarminStrength(asTrx(x, legless.has(date)));
     const h = hash(gw);
     if (prev?.hash === h) continue;
     const created = await g.createWorkout(gw);

@@ -4,7 +4,7 @@ import { DayActions } from "@/components/DayActions";
 import { Proposals } from "@/components/Proposals";
 import { Setup } from "@/components/Setup";
 import * as db from "@/lib/db";
-import { dbConfigured, loadWeek, loadWeekDraft, proposalMoves } from "@/lib/data";
+import { dbConfigured, loadNiggles, loadWeek, loadWeekDraft, proposalMoves } from "@/lib/data";
 import { addDays, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
@@ -15,6 +15,7 @@ import { weekWritable } from "@/lib/week-plan";
 import { StatusMark } from "@/components/StatusMark";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // an answer also updates the watch
 
 export default async function WeekPage({ searchParams }: { searchParams: Promise<{ w?: string }> }) {
   const lang = await getLang();
@@ -24,10 +25,11 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const { w } = await searchParams;
   const ws = weekStart(w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? w : today);
   const writable = weekWritable(ws, today);
-  const [{ days, plan, overrides, strength, mobility }, proposals, extraStatus, lastSync, draft] = await Promise.all([
+  const [{ days, plan, overrides, strength, mobility }, proposals, extraStatus, lastSync, draft, niggles] = await Promise.all([
     loadWeek(ws, today), db.pendingProposals(), db.extraStatusesBetween(ws, addDays(ws, 6)),
     db.kvGet<{ at: string; errors: string[] }>("last_sync"),
     writable ? loadWeekDraft(ws, today) : Promise.resolve(null),
+    loadNiggles(ws, addDays(ws, 6), today),
   ]);
   const written = !!draft?.saved;
   const offer = draft?.outlined && !written && !draft.check.block ? draft : null;
@@ -36,7 +38,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const drafted = (d: string) => (offer && d >= today && !overrides[d] && !days.find((x) => x.date === d)?.actualKm ? offer.check.week.find((x) => x.date === d) : undefined);
   const dayHref = (d: string) => (drafted(d) ? `/plan-week?w=${ws}` : `/day/${d}`);
   const draftTag = lang === "he" ? "הצעה" : "Draft";
-  const extras = extrasWeek(ws, overrides, { ...strength, ...offer?.strength }, mobility);
+  const extras = extrasWeek(ws, overrides, { ...strength, ...offer?.strength }, mobility, niggles.legless);
   const weekProposals = proposals.filter((p) => p.proposal.weekStart === ws);
   const moves = await proposalMoves(weekProposals, today);
   const actual = Math.round(days.reduce((s, d) => s + d.actualKm, 0) * 10) / 10;

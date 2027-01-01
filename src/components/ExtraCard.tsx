@@ -2,7 +2,7 @@ import { markExtra } from "@/app/actions";
 import { PLYO_MINUTES, type Caution, type Extra } from "@/lib/extras";
 import Link from "next/link";
 import { pick, tr } from "@/lib/i18n";
-import { TRX, trxHref, trxLogSummary, type LoggedTrx } from "@/lib/trx";
+import { TRX, trxLogSummary, type LoggedTrx } from "@/lib/trx";
 import type { ExtraStatus, Lang } from "@/lib/types";
 import { ActionForm, SubmitButton } from "./ActionForm";
 import { ExerciseHowTo } from "./ExerciseHowTo";
@@ -12,29 +12,27 @@ import { TrxFigure } from "./trx/TrxFigure";
  * A strength or mobility session on a day. Strength shows the TRX default (18 Dec 2026) with one main action,
  * the planned session as the alternative, and done / partly done / skip.
  * `move`: shown under a skipped session (the offer to move it to another day). `log`: the TRX workout saved that day.
+ * `garmin`: connected, so the watch has the workout too.
  */
-export function ExtraCard({ x, lang, status, caution, move, log }: {
-  x: Extra; lang: Lang; status?: ExtraStatus; caution?: Caution | null; move?: React.ReactNode; log?: LoggedTrx | null;
+export function ExtraCard({ x, lang, status, caution, garmin, move, log }: {
+  x: Extra; lang: Lang; status?: ExtraStatus; caution?: Caution | null; garmin?: boolean; move?: React.ReactNode; log?: LoggedTrx | null;
 }) {
   const t = tr(lang);
   const he = lang === "he";
   const strength = x.kind === "strength";
   const trx = x.trx;
-  // A leg caution offers the upper body + core TRX instead (no more than 2 rounds).
-  const pre = caution?.legs ? undefined : x.pre; // no hops with a niggle
-  const upper = strength && caution?.legs && !status && trx && trx.session !== "upper" ? trxHref(x.date, { session: "upper", rounds: Math.min(2, trx.rounds) }) : null;
   return (
     <div className="card">
       <div className="spread">
         <b>{strength ? "💪 " : "🧘 "}{pick(lang, x.title)}</b>
         <span className={`tag ${status ?? ""}`}>
-          {status ? t(status === "partial" ? "partly" : status === "done" ? "done" : "skipped") : `${x.minutes - (x.pre && !pre ? PLYO_MINUTES : 0)} ${t("min")}`}
+          {status ? t(status === "partial" ? "partly" : status === "done" ? "done" : "skipped") : `${x.minutes} ${t("min")}`}
         </span>
       </div>
       {caution && strength && (
         <div className="banner">
           {pick(lang, caution)}
-          {upper && <> <Link href={upper}>{he ? "לאימון TRX עליון + ליבה ›" : "Upper body + core TRX ›"}</Link></>}
+          {x.legless && garmin && !status && <div>{he ? "לפני שמתחילים: לסנכרן את השעון, כדי שיופיע בו האימון בלי רגליים." : "Before you start: sync the watch, so it has the workout without legs."}</div>}
         </div>
       )}
 
@@ -43,10 +41,10 @@ export function ExtraCard({ x, lang, status, caution, move, log }: {
           <p className="muted" style={{ margin: "4px 0 0" }}>
             {x.exercises.length} {he ? "תרגילים" : "exercises"} · {trx.work} {he ? "שנ' עבודה" : "s work"} / {trx.rest} {he ? "מנוחה" : "rest"}
           </p>
-          {pre && (
+          {x.pre && (
             <p style={{ margin: "6px 0 0" }}>
               <b>{he ? "לפני ה-TRX: " : "Before the TRX: "}</b>
-              {pre.map((e) => `${pick(lang, e.name)} ${pick(lang, e.dose)}`).join(" · ")} ({PLYO_MINUTES} {t("min")})
+              {x.pre.map((e) => `${pick(lang, e.name)} ${pick(lang, e.dose)}`).join(" · ")} ({PLYO_MINUTES} {t("min")})
             </p>
           )}
           {!status && x.note && <p className="muted" style={{ margin: "4px 0 0" }}>{pick(lang, x.note)}</p>}

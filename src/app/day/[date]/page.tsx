@@ -14,15 +14,16 @@ import { Setup } from "@/components/Setup";
 import { SwipeNav } from "@/components/SwipeNav";
 import { WorkoutCard } from "@/components/WorkoutCard";
 import * as db from "@/lib/db";
-import { dbConfigured, loadWeek } from "@/lib/data";
+import { dbConfigured, loadNiggles, loadWeek } from "@/lib/data";
 import { addDays, fmtDuration, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { isIsoDate } from "@/lib/dayview";
-import { extrasFor, painSkips, strengthCaution } from "@/lib/extras";
+import { extrasFor, strengthCaution } from "@/lib/extras";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { isTaper } from "@/lib/plan";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60; // an answer also updates the watch
 
 const fmtDate = (d: string) => d.split("-").reverse().join("/");
 
@@ -37,20 +38,21 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const he = lang === "he";
   if (!dbConfigured()) return <Setup />;
   const today = todayLocal();
-  const [{ days, overrides, strength, mobility, plan: week }, wellness, extraStatus, skips, history, edited, trxLogs] = await Promise.all([
+  const [{ days, overrides, strength, mobility, plan: week }, wellness, extraStatus, niggles, history, edited, trxLogs, garmin] = await Promise.all([
     loadWeek(date, today),
     db.wellnessBetween(date, date),
     db.extraStatusesBetween(weekStart(date), addDays(weekStart(date), 6)),
-    db.recentSkips(addDays(date, -3), date),
+    loadNiggles(date, date, today),
     db.activitiesBetween(addDays(date, -60), addDays(date, -1)),
     db.editedDatesBetween(date, date),
-    db.trxLogsBetween(addDays(date, -3), date).catch(() => []),
+    db.trxLogsBetween(date, date).catch(() => []),
+    db.kvGet<string>("garmin_tokens"),
   ]);
   const day = days.find((d) => d.date === date)!;
   const plan = day.plan;
-  const extras = extrasFor(date, overrides, strength, mobility);
-  const caution = date >= today ? strengthCaution([...skips, ...painSkips(trxLogs)], date) : null;
-  const trxLog = trxLogs.find((l) => l.date === date) ?? null;
+  const extras = extrasFor(date, overrides, strength, mobility, niggles.legless);
+  const caution = date >= today ? strengthCaution(niggles.reported, date) : null;
+  const trxLog = trxLogs[0] ?? null;
   const w = wellness[0];
   const prev = `/day/${addDays(date, -1)}`;
   const next = `/day/${addDays(date, 1)}`;
@@ -155,7 +157,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
 
       <div id="extras" />
       {extras.map((x) => (
-        <ExtraCard key={x.kind} x={x} lang={lang} status={extraStatus[`${date}:${x.kind}`]} caution={caution} log={x.kind === "strength" ? trxLog : null} move={x.kind === "strength"
+        <ExtraCard key={x.kind} x={x} lang={lang} status={extraStatus[`${date}:${x.kind}`]} caution={caution} garmin={!!garmin} log={x.kind === "strength" ? trxLog : null} move={x.kind === "strength"
           ? <MoveOffer from={date} targets={strengthMoves} today={today} lang={lang} href={(to) => `/day/${to}?sedit=bring-${date}#strength-preview`} />
           : <MobilityMoveOffer from={date} {...mobilityMoves} today={today} lang={lang} />} />
       ))}
