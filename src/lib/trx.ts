@@ -426,13 +426,14 @@ export interface Session {
  * 30 Nov 2026: the strap-assisted sit-up too; from 1 Jan 2027 it's optional in own workouts.
  */
 
+// Handles first, then the foot cradles: one change a round (1 Jan 2027).
 export const SESSIONS: Session[] = [
   {
     id: "full",
     name: t("Full body A", "כל הגוף A"),
     short: t("Full body A", "כל הגוף A"),
     sub: t("Legs, upper body and core. Build weeks, alternating with B.", "רגליים, פלג גוף עליון וליבה. שבועות בנייה, לסירוגין עם B."),
-    items: of(["squat", "row", "bulgarian", "chest-press", "hamstring-curl", "y-fly", "single-leg-squat", "plank", "situp", "knee-tuck", "side-plank"]),
+    items: of(["squat", "row", "single-leg-squat", "chest-press", "y-fly", "situp", "bulgarian", "hamstring-curl", "plank", "knee-tuck", "side-plank"]),
     rounds: 3,
   },
   {
@@ -440,7 +441,7 @@ export const SESSIONS: Session[] = [
     name: t("Full body B", "כל הגוף B"),
     short: t("Full body B", "כל הגוף B"),
     sub: t("Lunges, running drive, arms and rotation. Build weeks, alternating with A.", "לאנג'ים, דחיפת ריצה, ידיים וסיבובים. שבועות בנייה, לסירוגין עם A."),
-    items: of(["lunge", "row", "sprinter-start", "triceps", "hamstring-curl", "torso-rotation", "mountain-climber", "pike", "situp", "knee-tuck", "side-plank"]),
+    items: of(["lunge", "row", "sprinter-start", "triceps", "torso-rotation", "situp", "pike", "hamstring-curl", "mountain-climber", "side-plank", "knee-tuck"]),
     rounds: 3,
   },
   {
@@ -448,7 +449,7 @@ export const SESSIONS: Session[] = [
     name: t("Light", "קל"),
     short: t("Light", "קל"),
     sub: t("Recovery, cutback and taper weeks.", "שבועות התאוששות, הורדה וטייפר."),
-    items: of(["squat", "row", "hamstring-curl", "chest-press", "plank", "situp", "knee-tuck", "side-plank"]),
+    items: of(["squat", "row", "chest-press", "situp", "hamstring-curl", "plank", "knee-tuck", "side-plank"]),
     rounds: 2,
   },
   {
@@ -456,7 +457,7 @@ export const SESSIONS: Session[] = [
     name: t("Upper body + core, light legs", "פלג גוף עליון + ליבה, רגליים קלות"),
     short: t("Upper + core", "עליון + ליבה"),
     sub: t("Legs light only: the day before a long run or with a leg niggle.", "רגליים בקלות בלבד: יום לפני ריצה ארוכה או עם כאב ברגל."),
-    items: of(["squat", "row", "chest-press", "lunge", "triceps", "y-fly", "torso-rotation", "plank", "situp", "knee-tuck", "side-plank"]),
+    items: of(["squat", "row", "chest-press", "lunge", "triceps", "y-fly", "torso-rotation", "situp", "plank", "knee-tuck", "side-plank"]),
     rounds: 2,
   },
 ];
@@ -489,7 +490,7 @@ export const PREP = 10;
 export const SWITCH = 8;
 /** Per-side blocks are shorter so a round doesn't drag. */
 export const sideWork = (work: number) => Math.max(20, work - 10);
-/** Least time to move between the handles and the foot cradles, or to get into the cradles at the start. */
+/** Least time to move between the handles and the foot cradles, to join or split the cradles, or to get into the cradles at the start. */
 export const REGRIP = 30;
 /** A reps block waits for "Done"; this estimate serves only the progress bar and the workout's length. */
 export const REP_SEC = 4;
@@ -508,14 +509,15 @@ export interface Block {
   side?: 1 | 2;
 }
 
-const grip = (ex: string) => (TRX[ex].rig.strapTo === "hands" ? "hands" : "feet");
+/** How the straps are held: handles, a cradle for each foot, or both cradles joined. */
+const grip = (ex: string) => TRX[ex].rig.strapTo;
 /** How long a block's clock runs: a reps block isn't timed, so it gets the most it can count. */
 export const clockSec = (b: Block) => (b.reps ? REPS_MAX_SEC : b.sec);
 
 export function timeline(s: Session, set: Settings): Block[] {
   const items = s.items;
   if (!items.length) return [];
-  const out: Block[] = [{ kind: "prep", sec: grip(items[0].ex) === "feet" ? REGRIP : PREP, round: 1, item: 0, ex: items[0].ex }];
+  const out: Block[] = [{ kind: "prep", sec: grip(items[0].ex) !== "hands" ? REGRIP : PREP, round: 1, item: 0, ex: items[0].ex }];
   for (let round = 1; round <= set.rounds; round++) {
     items.forEach(({ ex, sec, reps }, item) => {
       const e = TRX[ex];
