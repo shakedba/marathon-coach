@@ -27,6 +27,9 @@ async function fetchChat(c: number | "latest" | "new"): Promise<Loaded> {
   return res.json();
 }
 
+/** The longest the server works on an answer (maxDuration of the chat route). */
+const ANSWER_MS = 125_000;
+
 /** What the bubble shows while the sheet is closed. */
 export type ChatState = "busy" | "answer" | "failed" | null;
 
@@ -111,6 +114,7 @@ export function CoachChat({ lang, open, bar, onState }: { lang: Lang; open: bool
     const msg = text.trim();
     if ((!msg && imgs.length === 0) || locked || reading) return;
     const before = turns;
+    const started = Date.now();
     const thumbs = imgs.map((p) => p.url);
     setTurns(withThumbs(addUserTurn(turns, msg, imgs.length, new Date().toISOString()), thumbs));
     setDraft("");
@@ -125,14 +129,17 @@ export function CoachChat({ lang, open, bar, onState }: { lang: Lang; open: bool
     }).catch(() => null);
     let data = (await res?.json().catch(() => null)) as { chatId?: number; turns?: StoredTurn[]; error?: string } | null;
     let ok = !!res?.ok && !!data?.turns;
-    if (!data) {
-      // The connection dropped: the message may be saved, even answered. Look before offering to send it again.
+    // The connection dropped (a locked phone): the message may be saved and its answer on the way. Look for it, for as
+    // long as the server may still be working on it, before offering to send it again.
+    while (!ok && !res?.ok && (!data || !data.error)) {
       const now = await fetchChat(id ?? "latest").catch(() => null);
       const asked = now?.turns.findLast((t) => t.role === "user");
-      if (now?.id && now.turns.length > before.length && (id || (msg && asked?.text === msg))) {
-        data = { chatId: now.id, turns: now.turns };
-        ok = now.turns.at(-1)?.role === "assistant";
-      }
+      const mine = id ? true : !!msg && asked?.text === msg && !chats.some((c) => c.id === now?.id);
+      if (!now?.id || !mine || now.turns.length <= before.length) break;
+      data = { chatId: now.id, turns: now.turns };
+      ok = now.turns.at(-1)?.role === "assistant";
+      if (ok || Date.now() - started > ANSWER_MS) break;
+      await new Promise((r) => setTimeout(r, 4000));
     }
     if (data?.chatId) setId(data.chatId);
     setTurns(data?.turns ? withThumbs(data.turns, thumbs) : before);
@@ -155,18 +162,20 @@ export function CoachChat({ lang, open, bar, onState }: { lang: Lang; open: bool
 
   async function decide(i: number, approve: boolean) {
     if (!id || locked) return;
+    // The sheet may have been closed meanwhile: the bubble shows it too.
+    const failed = (text?: string) => { fail(text ?? (he ? "השינוי לא נשמר." : "The change wasn't saved.")); onState("failed"); };
     setApplying(i);
     setNote(null);
     try {
       const r = await answerChatProposal(id, i, approve);
-      if (!r.ok) return fail(r.message ?? (he ? "השינוי לא נשמר." : "The change wasn't saved."));
+      if (!r.ok) return failed(r.message);
       if (approve) {
         setNote({ bad: false, text: r.message ?? (he ? "התוכנית עודכנה ונשלחה לשעון." : "Plan updated and sent to the watch.") });
         router.refresh();
       }
       setTurns((ts) => ts.map((t, j) => (j === i ? { ...t, decision: approve ? "approved" : "dismissed" } : t)));
     } catch {
-      fail(he ? "השינוי לא נשמר." : "The change wasn't saved.");
+      failed();
     } finally {
       setApplying(null);
     }

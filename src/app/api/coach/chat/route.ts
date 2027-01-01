@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   if (!dbConfigured()) return NextResponse.json({ error: "no database" }, { status: 503 });
   const c = new URL(req.url).searchParams.get("c");
   const chats = await db.coachChats(30);
-  const id = c === "new" ? null : Number(c) > 0 ? Number(c) : chats[0]?.id ?? null;
+  const id = c === "new" ? null : Number.isSafeInteger(Number(c)) && Number(c) > 0 ? Number(c) : chats[0]?.id ?? null;
   const chat = id ? await db.getCoachChat(id) : null;
   return NextResponse.json({ id: chat?.id ?? null, turns: chat?.turns ?? [], chats });
 }

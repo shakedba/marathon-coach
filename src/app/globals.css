@@ -352,13 +352,13 @@ fieldset.week-day legend { font-weight: 600; padding-inline: 4px; }
 .chat-note.bad { color: var(--bad); }
 
 /* The coach bubble and its sheet: above the tab bar; lower on /trx, which has none. */
-.coach-fab { position: fixed; z-index: 4; inset-inline-end: 14px; inset-block-end: calc(76px + env(safe-area-inset-bottom)); inline-size: 56px; block-size: 56px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); box-shadow: 0 4px 14px #0004; }
+.coach-fab { position: fixed; z-index: 4; inset-inline-end: 14px; inset-block-end: calc(76px + env(safe-area-inset-bottom)); inline-size: 56px; block-size: 56px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; background: var(--accent); border: 2px solid var(--bg); color: var(--on-accent); box-shadow: 0 4px 14px #0004; }
 body:has(main > .trx) .coach-fab { inset-block-end: calc(14px + env(safe-area-inset-bottom)); }
 /* Out of the way while typing (it would sit on the keyboard) and during a running workout. */
 body:has(main :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="hidden"])):focus) .coach-fab,
 body:has(.trx-play:not(.done)) .coach-fab { display: none; }
 .coach-dot { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 16px; block-size: 16px; border-radius: 50%; border: 2px solid var(--bg); background: var(--good); }
-.coach-dot.failed { background: var(--bad); }
+.coach-dot.failed { background: var(--bad); color: var(--bg); font: 700 11px/12px system-ui; }
 .coach-dlg { position: fixed; inset: auto 0; top: calc(var(--vvt, 0px) + var(--vvh, 100dvh) * .1); height: calc(var(--vvh, 100dvh) * .9); width: 100%; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 18px 18px 0 0; padding: 12px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); color: var(--ink); text-align: start; }
 .coach-dlg[open] { display: flex; flex-direction: column; }
 /* MANDATORY pair (Modern Web Guidance, dialog): keep scroll gestures from reaching the page behind. */
@@ -366,6 +366,7 @@ body:has(.trx-play:not(.done)) .coach-fab { display: none; }
 .coach-dlg::backdrop { background: #0f111599; overflow: hidden; overscroll-behavior: contain; }
 .coach-head { display: flex; align-items: center; gap: 8px; padding-block-end: 8px; border-block-end: 1px solid var(--line); }
 .coach-head h1 { margin: 0; margin-inline-end: auto; outline: none; }
-@media (min-width: 640px) {
+/* A computer, not a phone held sideways (there the sheet has to follow the keyboard). */
+@media (min-width: 640px) and (min-height: 500px) {
   .coach-dlg { inset: auto; inset-inline-end: 24px; inset-block-end: 24px; top: auto; width: 480px; height: min(640px, calc(100dvh - 48px)); border-radius: 18px; }
 }
