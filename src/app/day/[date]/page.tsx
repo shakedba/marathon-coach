@@ -17,7 +17,7 @@ import * as db from "@/lib/db";
 import { dbConfigured, loadWeek } from "@/lib/data";
 import { addDays, fmtDuration, fmtPace, todayLocal, weekday, weekStart } from "@/lib/dates";
 import { isIsoDate } from "@/lib/dayview";
-import { extrasFor, strengthCaution } from "@/lib/extras";
+import { extrasFor, painSkips, strengthCaution } from "@/lib/extras";
 import { DOW, pick, tr } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 import { isTaper } from "@/lib/plan";
@@ -49,9 +49,7 @@ export default async function DayPage({ params, searchParams }: { params: Promis
   const day = days.find((d) => d.date === date)!;
   const plan = day.plan;
   const extras = extrasFor(date, overrides, strength, mobility);
-  // A TRX workout stopped for pain counts like a skipped run with a niggle.
-  const pain = trxLogs.filter((l) => l.stopped?.reason === "pain").map((l) => ({ date: l.date, reason: "niggle" }));
-  const caution = date >= today ? strengthCaution([...skips, ...pain], date) : null;
+  const caution = date >= today ? strengthCaution([...skips, ...painSkips(trxLogs)], date) : null;
   const trxLog = trxLogs.find((l) => l.date === date) ?? null;
   const w = wellness[0];
   const prev = `/day/${addDays(date, -1)}`;

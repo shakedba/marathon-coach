@@ -32,10 +32,10 @@ describe("sending a TRX workout to Garmin / Strava", () => {
     expect(parseStartLocal(5, "2026-11-30")).toBeNull();
   });
 
-  it("the log keeps a start time only on the workout's day, and only known exercise ids", () => {
+  it("the log keeps a start time only on the workout's day, and only known exercise ids, repeats kept", () => {
     const v = parseTrxLog({ ...base, date: "2026-11-30", startLocal: "2026-11-30T07:00:00", exIds: ["squat", "nope", "squat", "situp"] }, "2026-11-30")!;
     expect(v.log.startLocal).toBe("2026-11-30T07:00:00");
-    expect(v.log.exIds).toEqual(["squat", "situp"]);
+    expect(v.log.exIds).toEqual(["squat", "squat", "situp"]);
     expect(parseTrxLog({ ...base, date: "2026-11-29", startLocal: "2026-11-30T07:00:00" }, "2026-11-30")!.log.startLocal).toBeUndefined();
   });
 

@@ -1,3 +1,4 @@
+import { painSkips } from "./extras";
 import * as db from "./db";
 import { addDays, todayLocal, weekStart } from "./dates";
 import { buildDay, outlineFor, planWeek, type DayChoice } from "./plan";
@@ -62,7 +63,7 @@ export async function loadWeekDraft(ws: string, today: string) {
     return { monday, km: weekKm(w.week), longest: w.longest };
   });
   const current = planWeek(ws, curOv);
-  const trxPain = trx.filter((l) => l.stopped?.reason === "pain");
+  const trxPain = painSkips(trx);
   // No outline (after the last race): nothing to draft from, so the form starts empty.
   const outlined = !!outlineFor(ws);
   const { choices: all, reasons, strength } = outlined

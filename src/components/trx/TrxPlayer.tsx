@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { logTrx } from "@/app/actions";
 import { pick } from "@/lib/i18n";
-import { progressAt, ROUND_WORD, STOP_REASON_LABEL, STOP_REASONS, TRX, timeline, totalSec, type Block, type Session, type Settings, type StopReason } from "@/lib/trx";
+import { clockSec, hasOwnDose, itemDose, logMinutes, minutesOf, parseItems, progressAt, STOP_REASON_LABEL, STOP_REASONS, TRX, timeline, totalSec, type Block, type Session, type Settings, type StopReason } from "@/lib/trx";
 import type { Lang } from "@/lib/types";
 import { useToast } from "../Toast";
 import { ExerciseCard } from "./ExerciseCard";
@@ -27,13 +27,14 @@ const MODE_KEY = "mc-trx-mode";
 export const PROGRESS_KEY = "mc-trx-progress";
 
 /** A workout in progress, kept so an accidental reload or a closed app can resume it. */
-export interface Progress { session: Session; settings: Settings; i: number; leftMs: number; savedAt: number }
+export interface Progress { session: Session; settings: Settings; i: number; leftMs: number; activeMs?: number; savedAt: number }
 
 export function loadProgress(): Progress | null {
   try {
-    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null") as Progress | null;
-    if (!p || Date.now() - p.savedAt > 3 * 3600_000 || !p.session?.exercises?.length) return null;
-    return p;
+    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null") as (Progress & { session: { exercises?: unknown } }) | null;
+    if (!p || Date.now() - p.savedAt > 3 * 3600_000) return null;
+    const items = parseItems(p.session?.items ?? p.session?.exercises); // `exercises`: saved before 1 Jan 2027
+    return items.length ? { ...p, session: { ...p.session, items } } : null;
   } catch { return null; }
 }
 export function clearProgress() {
@@ -50,13 +51,16 @@ export type Stopped = ReturnType<typeof progressAt>;
  */
 export function TrxPlayer({ lang, session, settings, replaces, resume, today, links, onExit }: {
   lang: Lang; session: Session; settings: Settings; replaces: Replaces | null; today: string; links: Links;
-  resume?: { i: number; leftMs: number } | null; onExit: () => void;
+  resume?: Pick<Progress, "i" | "leftMs" | "activeMs"> | null; onExit: () => void;
 }) {
   const he = lang === "he";
   const L = (x: { en: string; he: string }) => pick(lang, x);
   const blocks = useMemo(() => timeline(session, settings), [session, settings]);
+  const nItems = session.items.length;
   const startI = resume ? Math.min(resume.i, blocks.length - 1) : 0;
   const startMs = resume ? resume.leftMs : blocks[0].sec * 1000;
+  // Time really spent, pauses out. A workout saved before it was counted starts from the estimate.
+  const active = useRef(resume ? resume.activeMs ?? progressAt(blocks, startI, startMs).minutes * 60_000 : 0);
   const [i, setI] = useState(startI);
   const [left, setLeft] = useState(startMs);
   // A resumed workout starts paused, so it doesn't run off before you're back in position.
@@ -64,6 +68,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   const [mode, setMode] = useState<SoundMode>("voice");
   const endsAt = useRef(performance.now() + startMs);
   const lastBeep = useRef(0);
+  const doneAt = useRef(-Infinity); // the last "Done" tap
   // Ending early (18 Dec 2026): a native modal asks to save, keep going or leave; `stopped` shows the end screen.
   const dlg = useRef<HTMLDialogElement>(null);
   const resumeAfter = useRef(false);
@@ -72,6 +77,10 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   const done = i >= blocks.length;
   const b: Block | undefined = blocks[i];
   const loud = mode !== "night";
+  const again = b?.kind === "rest" && blocks[i - 1]?.ex === b.ex; // the same exercise back to back
+  const againText = b && TRX[b.ex].perSide
+    ? (he ? "אותו תרגיל שוב, חוזרים לצד הראשון" : "Same exercise again, back to the first side")
+    : (he ? "אותו תרגיל שוב, נשארים ברצועות" : "Same exercise again, stay in the straps");
 
   useEffect(() => {
     try { const m = localStorage.getItem(MODE_KEY); if (m === "voice" || m === "beeps" || m === "night") setMode(m); } catch { /* ignore */ }
@@ -143,7 +152,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
       buzz(200);
       const newRound = b.round > 1 && blocks[i - 1]?.kind === "round-rest";
       if (b.side === 2) say(he ? "צד שני" : "Other side");
-      else say((newRound ? (he ? `סבב ${L(ROUND_WORD[b.round - 1])}. ` : `Round ${b.round}. `) : "") + name);
+      else say((newRound ? (he ? `סבב ${b.round}. ` : `Round ${b.round}. `) : "") + name + (b.reps ? `. ${itemDose(session.items[b.item], lang)}` : ""));
     } else if (b.kind === "switch") {
       buzz(150);
       say(he ? "מחליפים צד" : "Switch sides");
@@ -152,10 +161,10 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
       setTimeout(() => beep(990, 300), 220);
       buzz([200, 100, 200, 100, 200]);
       const doneR = b.round - 1;
-      say(he ? `סבב ${L(ROUND_WORD[doneR - 1])} הושלם. מנוחה. הבא: ${name}` : `Round ${doneR} done. Rest. Next: ${name}`);
+      say(he ? `סבב ${doneR} הושלם. מנוחה. הבא: ${name}` : `Round ${doneR} done. Rest. Next: ${name}`);
     } else {
       buzz([100, 80, 100]);
-      say((he ? "מנוחה. הבא: " : "Rest. Next: ") + name);
+      say(again ? `${he ? "מנוחה" : "Rest"}. ${againText}` : (he ? "מנוחה. הבא: " : "Rest. Next: ") + name);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i]);
@@ -164,16 +173,21 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
   const go = useCallback((to: number) => {
     const n = Math.max(0, Math.min(to, blocks.length));
     setI(n);
-    const ms = (blocks[n]?.sec ?? 0) * 1000;
+    const ms = blocks[n] ? clockSec(blocks[n]) * 1000 : 0;
     endsAt.current = performance.now() + ms;
     setLeft(ms);
     lastBeep.current = 0;
   }, [blocks]);
 
+  const leftRef = useRef(left);
+  leftRef.current = left;
+  const reps = b?.reps;
   useEffect(() => {
     if (done || paused) return;
     const id = setInterval(() => {
-      const ms = endsAt.current - performance.now();
+      const ms = Math.max(0, endsAt.current - performance.now());
+      active.current += Math.max(0, leftRef.current - ms);
+      if (reps) { setLeft(ms); return; } // no countdown: waits for "Done"
       if (ms <= 0) { go(i + 1); return; }
       const s = Math.ceil(ms / 1000);
       if (s <= 3 && s !== lastBeep.current) {
@@ -183,17 +197,15 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
       setLeft(ms);
     }, 100);
     return () => clearInterval(id);
-  }, [i, done, paused, go, beep, loud]);
+  }, [i, reps, done, paused, go, beep, loud]);
 
   // ---- save progress (resume after a reload or a closed app) ----
-  const leftRef = useRef(left);
-  leftRef.current = left;
   useEffect(() => {
     if (done) { clearProgress(); return; }
     if (stopped) return; // the end screen clears it once saved; until then a reload can still offer to save it
     const save = () => {
       const leftMs = paused ? leftRef.current : Math.max(0, endsAt.current - performance.now());
-      const p: Progress = { session, settings, i, leftMs, savedAt: Date.now() };
+      const p: Progress = { session, settings, i, leftMs, activeMs: active.current, savedAt: Date.now() };
       try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
     };
     save();
@@ -211,12 +223,17 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
     setLeft((l) => l + s * 1000);
     lastBeep.current = 0;
   };
+  const finishReps = () => {
+    doneAt.current = performance.now();
+    buzz(40);
+    go(i + 1);
+  };
   // ---- ending early ----
   const askStop = () => {
     const leftNow = paused ? left : Math.max(0, endsAt.current - performance.now());
     resumeAfter.current = !paused;
     if (!paused) { setLeft(leftNow); setPaused(true); }
-    setStopAt(progressAt(blocks, i, leftNow));
+    setStopAt(progressAt(blocks, i, leftNow, active.current));
     dlg.current?.showModal();
   };
   const onStopClose = () => {
@@ -231,7 +248,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
 
   // ---- progress numbers ----
   const total = totalSec(blocks);
-  const elapsed = blocks.slice(0, i).reduce((a, x) => a + x.sec, 0) + (b ? b.sec - left / 1000 : 0);
+  const elapsed = blocks.slice(0, i).reduce((a, x) => a + x.sec, 0) + (b ? Math.min(b.sec, clockSec(b) - left / 1000) : 0);
   const pct = Math.min(100, (elapsed / total) * 100);
   const secLeft = Math.max(0, Math.ceil(left / 1000));
   const nextWork = blocks.slice(i + 1).find((x) => x.kind === "work");
@@ -241,7 +258,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
     return <Finished lang={lang} session={session} settings={settings} minutes={stopped.minutes} stopped={stopped} replaces={replaces} today={today} links={links} night={mode === "night"} onExit={() => { clearProgress(); onExit(); }} />;
   }
   if (done || !b) {
-    return <Finished lang={lang} session={session} settings={settings} minutes={Math.max(1, Math.round(total / 60))} replaces={replaces} today={today} links={links} night={mode === "night"} onExit={() => { clearProgress(); onExit(); }} />;
+    return <Finished lang={lang} session={session} settings={settings} minutes={logMinutes(active.current)} replaces={replaces} today={today} links={links} night={mode === "night"} onExit={() => { clearProgress(); onExit(); }} />;
   }
 
   const isRest = b.kind !== "work";
@@ -253,11 +270,12 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
     b.kind === "switch" ? (he ? "מחליפים צד" : "Switch sides") :
     (he ? "מנוחה" : "Rest");
   const sideTxt = b.side ? (he ? (b.side === 1 ? "צד ראשון" : "צד שני") : (b.side === 1 ? "first side" : "other side")) : "";
-  const exIndex = session.exercises.indexOf(b.ex) + 1; // position inside the round
   const toGo = session.rounds - b.round + 1;
 
   return (
-    <div className={`trx trx-play k-${b.kind}${paused ? " paused" : ""}${mode === "night" ? " night" : ""}`}>
+    <div className={`trx trx-play k-${b.kind}${paused ? " paused" : ""}${mode === "night" ? " night" : ""}`}
+      // A double tap on "Done" must not also skip the rest or pause.
+      onClickCapture={(e) => { if (performance.now() - doneAt.current < 600) { e.stopPropagation(); e.preventDefault(); } }}>
       <div className="trx-bar" aria-hidden><span style={{ width: `${pct}%` }} /></div>
       <div className="spread trx-top">
         <button className="link" onClick={askStop}>{he ? "⏹ סיום" : "⏹ End"}</button>
@@ -268,7 +286,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
       {roundDone ? (
         <div className="trx-round-done" role="status">
           <div className="trx-big">✅</div>
-          <h2>{he ? `סבב ${L(ROUND_WORD[b.round - 2])} הושלם!` : `Round ${b.round - 1} done!`}</h2>
+          <h2>{he ? `סבב ${b.round - 1} הושלם!` : `Round ${b.round - 1} done!`}</h2>
           <p className="muted">
             {he
               ? `${toGo === 1 ? "נשאר סבב אחרון" : `נשארו ${toGo} סבבים`}. לשתות, לנשום, לנער את הרגליים.`
@@ -278,12 +296,15 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
       ) : (
         <div className="trx-phase">{label}{sideTxt && ` · ${sideTxt}`}</div>
       )}
-      <div className="trx-clock" role="timer" aria-live="off">{secLeft}</div>
+      {b.reps
+        ? <div className="trx-clock reps">{itemDose(session.items[b.item], lang)}</div>
+        : <div className="trx-clock" role="timer" aria-live="off">{secLeft}</div>}
       <div className="trx-name">
         {roundDone ? (he ? `סבב ${b.round} מתחיל ב: ` : `Round ${b.round} starts with: `) : isRest && b.kind !== "switch" ? (he ? "הבא: " : "Next: ") : ""}
         <bdi>{L(TRX[b.ex].name)}</bdi>
-        {exIndex > 0 && <span className="muted trx-pos"> · <bdi>{exIndex}/{session.exercises.length}</bdi></span>}
+        <span className="muted trx-pos"> · <bdi>{b.item + 1}/{nItems}</bdi></span>
       </div>
+      {again && <p className="muted" style={{ textAlign: "center", margin: "0 0 8px" }}>{againText}</p>}
       {isRest && (
         <div className="row" style={{ justifyContent: "center", marginBottom: 8 }}>
           <button onClick={() => addTime(15)}>+15 {he ? "שנ'" : "s"}</button>
@@ -293,21 +314,26 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
 
       <ExerciseCard key={b.ex} id={b.ex} lang={lang} paused={paused} />
 
-      {b.kind === "work" && nextWork && nextWork.ex !== b.ex && (
+      {b.kind === "work" && nextWork && (nextWork.item !== b.item || nextWork.round !== b.round) && (
         <p className="muted" style={{ textAlign: "center" }}>
-          {nextWork.round !== b.round ? (he ? "אחרי זה: סוף הסבב" : "Then: end of the round") : <>{he ? "אחרי זה: " : "Then: "}{L(TRX[nextWork.ex].name)}</>}
+          {nextWork.round !== b.round ? (he ? "אחרי זה: סוף הסבב" : "Then: end of the round") : <>{he ? "אחרי זה: " : "Then: "}{nextWork.ex === b.ex ? (he ? "אותו תרגיל שוב" : "the same again") : L(TRX[nextWork.ex].name)}</>}
         </p>
       )}
       {b.kind === "work" && !nextWork && <p className="muted" style={{ textAlign: "center" }}>{he ? "התרגיל האחרון!" : "Last one!"}</p>}
 
       <div className="trx-ctrl">
+        {b.reps && !paused && (
+          <button className="primary trx-done" onClick={finishReps}>
+            ✓ {b.side === 1 ? (he ? "סיימתי צד ראשון" : "Done, first side") : b.side === 2 ? (he ? "סיימתי צד שני" : "Done, other side") : (he ? "סיימתי" : "Done")}
+          </button>
+        )}
         {paused && (
           <button className="trx-end" onClick={askStop}>
             ⏹ {progressAt(blocks, i, left).pct > 0 ? (he ? "לסיים כאן ולשמור את מה שעשיתי" : "End here and save what I did") : (he ? "לסיים את האימון" : "End the workout")}
           </button>
         )}
         <button onClick={() => go(i - 1)} disabled={i === 0} aria-label={he ? "הקודם" : "Previous"}>{he ? "⏭" : "⏮"}</button>
-        <button className="primary" onClick={togglePause}>{paused ? (he ? "▶ המשך" : "▶ Resume") : (he ? "⏸ השהה" : "⏸ Pause")}</button>
+        <button className={b.reps && !paused ? "" : "primary"} onClick={togglePause}>{paused ? (he ? "▶ המשך" : "▶ Resume") : (he ? "⏸ השהה" : "⏸ Pause")}</button>
         <button onClick={() => go(i + 1)} aria-label={he ? "הבא" : "Next"}>{he ? "⏮" : "⏭"}</button>
       </div>
 
@@ -317,8 +343,8 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
           <>
             <p>
               {he
-                ? <>עשית <b>{stopAt.minutes} מתוך {stopAt.plannedMinutes} דק'</b> · סבב {stopAt.round} מתוך {session.rounds}</>
-                : <>You did <b>{stopAt.minutes} of {stopAt.plannedMinutes} min</b> · round {stopAt.round} of {session.rounds}</>}
+                ? <>עשית <b>{minutesOf(stopAt.minutes, stopAt.plannedMinutes, lang)} דק'</b> · סבב {stopAt.round} מתוך {session.rounds}</>
+                : <>You did <b>{minutesOf(stopAt.minutes, stopAt.plannedMinutes, lang)} min</b> · round {stopAt.round} of {session.rounds}</>}
             </p>
             {replaces && (
               <p className="muted">
@@ -342,6 +368,7 @@ export function TrxPlayer({ lang, session, settings, replaces, resume, today, li
 }
 
 function RoundDots({ round, of, done, he }: { round: number; of: number; done: boolean; he: boolean }) {
+  if (of > 5) return <b>{he ? "סבב " : "Round "}<bdi>{round}/{of}</bdi></b>;
   return (
     <span className="trx-dots" role="img" aria-label={he ? `סבב ${round} מתוך ${of}` : `Round ${round} of ${of}`}>
       {Array.from({ length: of }, (_, k) => (
@@ -362,6 +389,7 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
 }) {
   // Local wall-clock start of the workout (end minus its length), as the device shows it.
   const [startLocal] = useState(() => new Date((endedAt ?? Date.now()) - minutes * 60_000).toLocaleString("sv-SE").replace(" ", "T").slice(0, 19));
+  const [shownAt] = useState(() => performance.now());
   const [reason, setReason] = useState<StopReason | null>(null);
   const [logId, setLogId] = useState<number | null>(null);
   const he = lang === "he";
@@ -372,9 +400,10 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
   const save = async (rpe: number | null) => {
     setBusy(rpe ?? "none");
     const r = await logTrx({
-      date: replaces?.date ?? today, session: session.id, exercises: session.exercises.length, rounds: session.rounds,
+      date: replaces?.date ?? today, session: session.id, exercises: session.items.length, rounds: session.rounds,
       work: settings.work, rest: settings.rest, minutes, rpe, markStrength: !!replaces,
-      startLocal, exIds: session.exercises,
+      startLocal, exIds: session.items.map((x) => x.ex),
+      workout: session.id === "custom" ? { name: pick(lang, session.name), items: session.items } : undefined,
       stopped: stopped ? { pct: stopped.pct, round: stopped.round, plannedMinutes: stopped.plannedMinutes, reason } : undefined,
     }).catch(() => ({ ok: false as const, id: undefined }));
     setBusy(null);
@@ -386,18 +415,20 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
     toast("success", replaces ? (he ? `נשמר, ו"\u2067${replaces.title}\u2069" ${marked}` : `Saved, "\u2066${replaces.title}\u2069" ${marked}`) : (he ? "האימון נשמר ביומן" : "Workout saved"));
   };
   return (
-    <div className={`trx trx-play done${night ? " night" : ""}`}>
+    <div className={`trx trx-play done${night ? " night" : ""}`}
+      // The second tap of a double "Done" must not leave without saving.
+      onClickCapture={(e) => { if (performance.now() - shownAt < 600) { e.stopPropagation(); e.preventDefault(); } }}>
       {stopped ? (
         <>
           <div className="trx-big" aria-hidden>◐</div>
           <h1>{he ? "עצרת באמצע. גם זה נחשב." : "Stopped early. It still counts."}</h1>
-          <p>{he ? `סבב ${stopped.round} מתוך ${session.rounds} · ${stopped.minutes} מתוך ${stopped.plannedMinutes} דק'` : `Round ${stopped.round} of ${session.rounds} · ${stopped.minutes} of ${stopped.plannedMinutes} min`}</p>
+          <p>{he ? `סבב ${stopped.round} מתוך ${session.rounds} · ${minutesOf(stopped.minutes, stopped.plannedMinutes, lang)} דק'` : `Round ${stopped.round} of ${session.rounds} · ${minutesOf(stopped.minutes, stopped.plannedMinutes, lang)} min`}</p>
         </>
       ) : (
         <>
           <div className="trx-big">🎉</div>
           <h1>{he ? "סיימת!" : "Done!"}</h1>
-          <p>{he ? `${session.rounds} סבבים, ${session.exercises.length} תרגילים, ${minutes} דקות.` : `${session.rounds} rounds, ${session.exercises.length} exercises, ${minutes} min.`}</p>
+          <p>{he ? `${session.rounds === 1 ? "סבב אחד" : `${session.rounds} סבבים`}, ${session.items.length} תרגילים, ${minutes} דק'.` : `${session.rounds} round${session.rounds === 1 ? "" : "s"}, ${session.items.length} exercises, ${minutes} min.`}</p>
         </>
       )}
       {!saved ? (
@@ -414,7 +445,7 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
             </>
           )}
           <b>{he ? "כמה קשה היה?" : "How hard was it?"}</b>
-          <p className="muted" style={{ margin: "2px 0 8px" }}>{he ? "1 קל מאוד · 5 בינוני · 10 מקסימלי. לחיצה על מספר שומרת, והדירוג מכוונן את זמן העבודה באימון הבא." : "1 very easy · 5 moderate · 10 max. Tapping a number saves; it tunes the work time next time."}</p>
+          <p className="muted" style={{ margin: "2px 0 8px" }}>{he ? "1 קל מאוד · 5 בינוני · 10 מקסימלי. לחיצה על מספר שומרת" : "1 very easy · 5 moderate · 10 max. Tapping a number saves"}{hasOwnDose(session.items) ? "." : he ? ", והדירוג מכוונן את זמן העבודה באימון הבא." : "; it tunes the work time next time."}</p>
           <div className="chips five" role="group" aria-label={he ? "דירוג מאמץ" : "Effort rating"}>
             {Array.from({ length: 10 }, (_, k) => k + 1).map((n) => (
               <button key={n} disabled={busy !== null} aria-busy={busy === n || undefined} onClick={() => save(n)}>{n}</button>
@@ -432,7 +463,7 @@ export function Finished({ lang, session, settings, minutes, stopped, endedAt, r
           {logId && (links.garmin || links.strava !== "none") && (
             <div className="card" style={{ textAlign: "start", maxWidth: 460, margin: "0 auto 12px" }}>
               <TrxPush lang={lang} links={links} defaultStart={startLocal}
-                log={{ id: logId, date: replaces?.date ?? today, session: session.id, exercises: session.exercises.length, rounds: session.rounds, work: settings.work, rest: settings.rest, minutes, rpe: null, startLocal: (replaces?.date ?? today) === startLocal.slice(0, 10) ? startLocal : null, stopped: stopped ? { pct: stopped.pct, round: stopped.round, plannedMinutes: stopped.plannedMinutes, reason } : null }} />
+                log={{ id: logId, date: replaces?.date ?? today, session: session.id, exercises: session.items.length, rounds: session.rounds, work: settings.work, rest: settings.rest, minutes, rpe: null, startLocal: (replaces?.date ?? today) === startLocal.slice(0, 10) ? startLocal : null, stopped: stopped ? { pct: stopped.pct, round: stopped.round, plannedMinutes: stopped.plannedMinutes, reason } : null }} />
             </div>
           )}
         </>

@@ -341,8 +341,7 @@ export async function pushTrx(input: unknown): Promise<{ ok: boolean; results: P
 
 /** "My workout" is kept in the account so it shows on every device. */
 export async function saveTrxCustom(ids: unknown): Promise<{ ok: boolean }> {
-  const { customSession } = await import("@/lib/trx");
-  const list = customSession(ids).exercises.slice(0, 20);
-  await db.kvSet("trx_custom", list);
+  const { parseItems } = await import("@/lib/trx");
+  await db.kvSet("trx_custom", parseItems(ids).map((x) => x.ex));
   return { ok: true };
 }

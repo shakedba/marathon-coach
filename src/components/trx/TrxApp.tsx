@@ -3,9 +3,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pick } from "@/lib/i18n";
 import { saveTrxCustom } from "@/app/actions";
-import { ALWAYS, DEFAULTS, SESSIONS, TRX, WORK_STEPS, customSession, progressAt, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
+import { DEFAULTS, hasOwnDose, LIMITS, logName, parseItems, SESSIONS, TRX, WORK_STEPS, customSession, progressAt, suggestWork, timeline, totalSec, type Advice, type Area, type LoggedTrx, type Session, type Settings } from "@/lib/trx";
 import { weekday } from "@/lib/dates";
 import { DOW } from "@/lib/i18n";
+import type { Caution } from "@/lib/extras";
 import type { Lang, Text } from "@/lib/types";
 import { TrxFigure } from "./TrxFigure";
 import { ExerciseCard } from "./ExerciseCard";
@@ -23,15 +24,15 @@ const AREA: Record<string, Text> = {
 type View =
   | { v: "home" }
   | { v: "ex"; id: string }
-  | { v: "play"; session: Session; settings: Settings; resume?: { i: number; leftMs: number } }
+  | { v: "play"; session: Session; settings: Settings; resume?: Pick<Progress, "i" | "leftMs" | "activeMs"> }
   | { v: "finish"; session: Session; settings: Settings; stopped: Stopped; endedAt: number };
 
 /** The planned strength session this workout is for (TRX is the default from 18 Dec 2026); `pre`: done before it. */
 export interface Replaces { date: string; title: string; today: boolean; pre?: string | null }
 
-export function TrxApp({ lang, advice, week, initial, replaces, today, account, links }: {
+export function TrxApp({ lang, advice, week, initial, replaces, today, account, links, caution }: {
   lang: Lang; advice: Advice; week: { date: string; title: string; minutes: number }[]; initial: { session: Session["id"]; rounds: number } | null; replaces: Replaces | null;
-  today: string; account: { custom: string[] | null; logs: LoggedTrx[] }; links: Links;
+  today: string; account: { custom: string[] | null; logs: LoggedTrx[] }; links: Links; caution: Caution | null;
 }) {
   const [openPush, setOpenPush] = useState<number | null>(null);
   const he = lang === "he";
@@ -49,13 +50,12 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
       if (saved && typeof saved.work === "number" && typeof saved.rest === "number") setSet((s) => ({ ...s, work: saved.work, rest: saved.rest }));
       // The account copy wins; the device copy covers a database hiccup.
-      setCustom(customSession(account.custom ?? JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? "[]")).exercises);
+      setCustom(parseItems(account.custom ?? JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? "[]")).map((x) => x.ex));
     } catch { /* storage unavailable */ }
     setPausedRun(loadProgress());
   }, []);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const saveCustom = (raw: string[]) => {
-    const ids = customSession(raw).exercises; // adds the always-on sit-up
+  const saveCustom = (ids: string[]) => {
     setCustom(ids);
     try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(ids)); } catch { /* ignore */ }
     clearTimeout(saveTimer.current);
@@ -73,7 +73,7 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
   const session = sessionId === "custom" ? customSession(custom, set.rounds) : SESSIONS.find((s) => s.id === sessionId)!;
   const minutes = useMemo(() => Math.round(totalSec(timeline(session, set)) / 60), [session, set]);
   // How far an unfinished workout got (it can be saved as partly done instead of resumed).
-  const pausedAt = useMemo(() => (paused ? progressAt(timeline(paused.session, paused.settings), paused.i, paused.leftMs) : null), [paused]);
+  const pausedAt = useMemo(() => (paused ? progressAt(timeline(paused.session, paused.settings), paused.i, paused.leftMs, paused.activeMs) : null), [paused]);
 
   if (view.v === "play") {
     return <TrxPlayer lang={lang} session={view.session} settings={view.settings} resume={view.resume} replaces={replaces} today={today} links={links}
@@ -104,6 +104,9 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
         <Link href="/more" className="link">{he ? "› מאמן מרתון" : "‹ Marathon Coach"}</Link>
       </div>
       <h1>TRX</h1>
+      {!advice.session && <div className="banner">{L(advice.why)}</div>}
+      {/* "Core and upper body only" would read as a go-ahead when there should be no strength at all. */}
+      {caution && (advice.session || !caution.legs) && <div className="banner">{L(caution)}</div>}
 
       {paused && (
         <div className="card trx-replaces">
@@ -112,7 +115,7 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
             {L(paused.session.name)} · {he ? "סבב" : "round"} {timeline(paused.session, paused.settings)[paused.i]?.round ?? 1}/{paused.settings.rounds}
           </p>
           <div className="row">
-            <button className="primary" onClick={() => { unlockAudio(); setView({ v: "play", session: paused.session, settings: paused.settings, resume: { i: paused.i, leftMs: paused.leftMs } }); }}>▶ {he ? "המשך מאיפה שעצרתי" : "Resume"}</button>
+            <button className="primary" onClick={() => { unlockAudio(); setView({ v: "play", session: paused.session, settings: paused.settings, resume: paused }); }}>▶ {he ? "המשך מאיפה שעצרתי" : "Resume"}</button>
             {pausedAt && pausedAt.pct > 0 && (
               <button onClick={() => setView({ v: "finish", session: paused.session, settings: paused.settings, stopped: pausedAt, endedAt: paused.savedAt })}>{he ? "שמור מה שעשיתי" : "Save what I did"}</button>
             )}
@@ -157,7 +160,7 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
                 ? (he ? `${advice.perWeek === 1 ? "פעם אחת" : `${advice.perWeek} פעמים`}: ${L(SESSIONS.find((s) => s.id === advice.session)!.name)}, ${advice.rounds} סבבים.` : `${advice.perWeek}× ${L(SESSIONS.find((s) => s.id === advice.session)!.name)}, ${advice.rounds} rounds.`)
                 : (he ? "בלי TRX השבוע." : "No TRX this week.")}
             </p>
-            <p className="muted" style={{ margin: "4px 0 0" }}>{L(advice.why)}</p>
+            {advice.session && <p className="muted" style={{ margin: "4px 0 0" }}>{L(advice.why)}</p>}
           </>
         )}
       </div>
@@ -174,7 +177,7 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
       {sessionId === "custom" && <CustomEditor lang={lang} ids={custom} onChange={saveCustom} onOpen={(id) => setView({ v: "ex", id })} />}
 
       <div className="card">
-        <Stepper label={he ? "סבבים" : "Rounds"} value={set.rounds} options={[1, 2, 3]} onChange={(rounds) => update({ rounds })} />
+        <Rounds he={he} value={set.rounds} onChange={(rounds) => update({ rounds })} />
         <Stepper label={he ? "עבודה (שנ')" : "Work (s)"} value={set.work} options={[...WORK_STEPS]} onChange={(work) => update({ work })} />
         {suggestion && (
           <div className={`trx-suggest ${suggestion.dir}`}>
@@ -186,8 +189,15 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
         <p className="muted" style={{ margin: "8px 0 0" }}>
           {he ? `כ-${minutes} דקות. תרגיל לכל צד: ${Math.max(20, set.work - 10)} שנ' לכל צד.` : `About ${minutes} min. One-side exercises: ${Math.max(20, set.work - 10)} s per side.`}
         </p>
-        <button className="primary trx-go" disabled={!session.exercises.length} onClick={() => { unlockAudio(); clearProgress(); setPausedRun(null); setView({ v: "play", session: { ...session, rounds: set.rounds }, settings: set }); }}>
-          ▶ {session.exercises.length ? (he ? "התחל אימון" : "Start workout") : (he ? "בחר לפחות תרגיל אחד" : "Pick at least one exercise")}
+        {minutes > LIMITS.minutes && <p role="alert" style={{ margin: "8px 0 0", color: "var(--bad)" }}>{he ? "יותר מ-3 שעות: להפחית סבבים." : "Over 3 hours: take off some rounds."}</p>}
+        <p style={{ margin: "10px 0 0" }}>⚠️ {he ? "לבדוק שהעוגן יציב והאבזמים נעולים. לעצור אם כואב." : "Check that the anchor is firm and the buckles are locked. Stop if it hurts."}</p>
+        <details className="sub">
+          <summary>{he ? "חימום וכניסה לעריסות" : "Warm-up and foot cradles"}</summary>
+          <p className="muted" style={{ margin: "4px 0 0" }}>{he ? "לא ישר אחרי ריצה? 3-5 דקות קודם: סקוואט קל, כפיפות מהאגן וחתירה קלה." : "Not straight after a run? 3-5 min first: easy squats, hip hinges and light rows."}</p>
+          <p className="muted" style={{ margin: "4px 0 0" }}>{he ? "לעריסות נכנסים בישיבה או בכריעה. ביציאה: קודם ברכיים לרצפה, ואז מוציאים את הרגליים." : "Sit or kneel to get into the cradles. Getting out: knees down first, then take the feet out."}</p>
+        </details>
+        <button className="primary trx-go" disabled={!session.items.length || minutes > LIMITS.minutes} onClick={() => { unlockAudio(); clearProgress(); setPausedRun(null); setView({ v: "play", session: { ...session, rounds: set.rounds }, settings: set }); }}>
+          ▶ {session.items.length ? (he ? "התחל אימון" : "Start workout") : (he ? "בחר לפחות תרגיל אחד" : "Pick at least one exercise")}
         </button>
       </div>
 
@@ -198,8 +208,8 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
             {account.logs.slice(0, 5).map((l) => (
               <li key={l.id ?? l.date + l.session + l.minutes}>
                 <div className="spread">
-                  <span><bdi className="ltr">{l.date.slice(8)}/{l.date.slice(5, 7)}</bdi> · {L((SESSIONS.find((x) => x.id === l.session) ?? customSession([])).name)}</span>
-                  <span className="muted">{l.rounds}×{l.exercises} · {l.work}{he ? "ש'" : "s"} · {l.minutes} {he ? "דק'" : "min"}{l.rpe ? ` · RPE ${l.rpe}` : ""}{l.stopped ? (he ? ` · נעצר ב-${l.stopped.pct}%` : ` · stopped at ${l.stopped.pct}%`) : ""}</span>
+                  <span><bdi className="ltr">{l.date.slice(8)}/{l.date.slice(5, 7)}</bdi> · {logName(l, lang)}</span>
+                  <span className="muted"><bdi>{l.rounds}×{l.exercises}</bdi> · {hasOwnDose(l.workout?.items ?? []) ? "" : `${l.work}${he ? "ש'" : "s"} · `}{l.minutes} {he ? "דק'" : "min"}{l.rpe ? ` · RPE ${l.rpe}` : ""}{l.stopped ? (he ? ` · נעצר ב-${l.stopped.pct}%` : ` · stopped at ${l.stopped.pct}%`) : ""}</span>
                 </div>
                 <div className="spread" style={{ marginTop: 2 }}>
                   <span className="muted" style={{ fontSize: ".85rem" }}>
@@ -221,8 +231,8 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
       {sessionId !== "custom" && <>
       <h2>{he ? "התרגילים באימון" : "Exercises in this workout"}</h2>
       <ul className="trx-list">
-        {session.exercises.map((id) => (
-          <li key={id}>
+        {session.items.map(({ ex: id }, k) => (
+          <li key={k}>
             <button onClick={() => setView({ v: "ex", id })}>
               <span className="trx-thumb"><TrxFigure rig={TRX[id].rig} playing={false} label={L(TRX[id].name)} /></span>
               <span className="tx">
@@ -240,7 +250,6 @@ export function TrxApp({ lang, advice, week, initial, replaces, today, account, 
 }
 
 const AREAS: Area[] = ["legs", "upper", "core"];
-const isAlways = (id: string) => (ALWAYS as readonly string[]).includes(id);
 
 /** Build your own workout from the whole library: add, remove and reorder. */
 function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string[]; onChange: (ids: string[]) => void; onOpen: (id: string) => void }) {
@@ -273,9 +282,7 @@ function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string
                   <button className="link tx" onClick={() => onOpen(id)}>{L(TRX[id].name)}</button>
                   <button onClick={() => move(k, -1)} disabled={k === 0} aria-label={he ? "הזז למעלה" : "Move up"}>▲</button>
                   <button onClick={() => move(k, 1)} disabled={k === ids.length - 1} aria-label={he ? "הזז למטה" : "Move down"}>▼</button>
-                  {isAlways(id)
-                    ? <span className="muted trx-always" title={he ? "בכל אימון" : "In every workout"}>{he ? "תמיד" : "always"}</span>
-                    : <button onClick={() => onChange(ids.filter((x) => x !== id))} aria-label={he ? "הסר" : "Remove"}>✕</button>}
+                  <button onClick={() => onChange(ids.filter((x) => x !== id))} aria-label={he ? "הסר" : "Remove"}>✕</button>
                 </li>
               ))}
             </ol>
@@ -299,7 +306,7 @@ function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string
                     <span className="trx-thumb"><TrxFigure rig={e.rig} playing={false} label={L(e.name)} /></span>
                     <span className="tx"><b>{L(e.name)}</b><span className="muted">{L(e.target)}</span></span>
                   </button>
-                  <button className={`trx-add${on ? " on" : ""}`} aria-pressed={on} disabled={on && isAlways(id)} title={isAlways(id) ? (he ? "בכל אימון" : "In every workout") : undefined} onClick={() => onChange(on ? ids.filter((x) => x !== id) : [...ids, id])}>
+                  <button className={`trx-add${on ? " on" : ""}`} aria-pressed={on} onClick={() => onChange(on ? ids.filter((x) => x !== id) : [...ids, id])}>
                     {on ? "✓" : "+"}<span className="sr">{on ? (he ? "הסר מהאימון" : "Remove") : (he ? "הוסף לאימון" : "Add")}</span>
                   </button>
                 </li>
@@ -308,6 +315,35 @@ function CustomEditor({ lang, ids, onChange, onOpen }: { lang: Lang; ids: string
           </ul>
         </div>
       ))}
+    </>
+  );
+}
+
+/** Any whole number of rounds: − / + or typed. A wrong number is explained on leaving the field, and the last good one stays. */
+function Rounds({ he, value, onChange }: { he: boolean; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null); // while typing
+  const [bad, setBad] = useState(false);
+  const before = useRef(value); // "25" passes through a valid "2": a wrong number goes back to this one
+  const ok = (n: number) => Number.isInteger(n) && n >= 1 && n <= LIMITS.rounds;
+  const label = he ? "סבבים" : "Rounds";
+  const step = (d: number) => { setBad(false); setText(null); before.current = value + d; onChange(value + d); };
+  return (
+    <>
+      <div className="spread trx-step">
+        <label htmlFor="trx-rounds">{label}</label>
+        <span className="trx-rounds">
+          <button onClick={() => step(-1)} disabled={value <= 1} aria-label={he ? "פחות סבב" : "One round less"}>−</button>
+          <input id="trx-rounds" type="text" inputMode="numeric" autoComplete="off" maxLength={2} value={text ?? value} aria-invalid={bad} aria-describedby="trx-rounds-msg"
+            onFocus={(e) => { before.current = value; e.target.select(); }}
+            onChange={(e) => { setText(e.target.value); const n = Number(e.target.value); if (ok(n)) setBad(false); onChange(ok(n) ? n : before.current); }}
+            onBlur={() => { if (text !== null) setBad(!ok(Number(text))); setText(null); }} />
+          <button onClick={() => step(1)} disabled={value >= LIMITS.rounds} aria-label={he ? "עוד סבב" : "One more round"}>+</button>
+        </span>
+      </div>
+      <p id="trx-rounds-msg" role="status" className="muted" style={{ margin: 0, color: bad ? "var(--bad)" : undefined }}>
+        {bad ? (he ? `מספר שלם בין 1 ל-${LIMITS.rounds}. נשאר ${value}.` : `A whole number from 1 to ${LIMITS.rounds}. Kept ${value}.`)
+          : value > 3 ? (he ? "מעל 3 סבבים: להוסיף סבב אחד בשבוע, לא בבת אחת." : "Over 3 rounds: add one a week, not all at once.") : ""}
+      </p>
     </>
   );
 }

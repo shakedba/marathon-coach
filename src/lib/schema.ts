@@ -110,6 +110,8 @@ ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS garmin_id text;
 ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS strava_id text;
 -- Stopped early (18 Dec 2026): {pct, round, plannedMinutes, reason}; null = finished. minutes is then the time actually done.
 ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS stopped jsonb;
+-- An own workout as it was done: {name, items: [{ex, sec?|reps?}]}; null = a built-in one (or logged before 1 Jan 2027).
+ALTER TABLE trx_log ADD COLUMN IF NOT EXISTS workout jsonb;
 
 -- Garmin load (derived numbers only, no raw payloads)
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS training_load double precision;

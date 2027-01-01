@@ -76,6 +76,11 @@ d("integration (postgres)", () => {
     const sid = await db.addTrxLog({ date: "2026-12-29", session: "full-b", exercises: 10, rounds: 3, work: 40, rest: 20, minutes: 14, rpe: 7, stopped });
     expect((await db.getTrxLog(sid))?.stopped).toEqual(stopped);
     expect((await db.getTrxLog(id))?.stopped).toBeNull();
+    // An own workout is kept as it was done; the others have none.
+    const workout = { name: "קצר", items: [{ ex: "row", reps: 8 }, { ex: "row" }] };
+    const wid = await db.addTrxLog({ date: "2026-12-20", session: "custom", exercises: 2, rounds: 7, work: 40, rest: 20, minutes: 14, rpe: 5, workout });
+    expect((await db.getTrxLog(wid))?.workout).toEqual(workout);
+    expect((await db.getTrxLog(id))?.workout).toBeNull();
     const between = await db.trxLogsBetween("2026-12-24", "2026-12-29");
     expect(between.map((x) => [x.date, x.stopped?.reason ?? null])).toEqual([["2026-12-29", "pain"], ["2026-12-25", null], ["2026-12-24", null]]);
     await db.deleteAllData();
